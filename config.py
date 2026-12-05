@@ -36,6 +36,7 @@ class Config:
     # CSRF Koruma Ayarları
     WTF_CSRF_ENABLED = True
     WTF_CSRF_TIME_LIMIT = 3600
+    WTF_CSRF_SSL_STRICT = False
 
     # E-Posta / SMTP, IMAP/POP3 ve HTTP API Ayarları (Türkticaret.Net & Kurumsal Mail Uyumlu)
     BREVO_API_KEY = os.environ.get('BREVO_API_KEY')

@@ -13,6 +13,29 @@
             <p class="text-xs text-slate-400 mt-1">Laboratuvar ortamına katılmak için bilgilerinizi giriniz.</p>
         </div>
 
+        {% if existing_user %}
+        <div class="mb-4 p-3 rounded-lg bg-blue-950/60 border border-blue-500/40 text-blue-200 text-xs flex items-start gap-2">
+            <i class="fa-solid fa-circle-info mt-0.5 shrink-0 text-blue-400"></i>
+            <div class="space-y-1.5">
+                <p>
+                    Şu anda <strong class="text-white">{{ existing_user.username }}</strong> olarak oturum açtınız. Yeni hesap oluşturduğunuzda mevcut oturum kapatılıp yeni hesabınıza geçiş yapılacaktır.
+                </p>
+                <div class="flex flex-wrap gap-3 font-mono text-[11px]">
+                    {% if not is_maintenance_mode or existing_user.is_superadmin %}
+                    <a href="{{ url_for('dashboard') }}" class="text-cyan-300 hover:text-cyan-200 underline">Panele Dön</a>
+                    {% endif %}
+                    <a href="{{ url_for('logout') }}" class="text-red-300 hover:text-red-200 underline">Çıkış Yap</a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Client-Side Form Validation Alert -->
+        <div id="client_form_error" class="hidden mb-4 p-3 rounded-lg bg-red-950/70 border border-red-500/60 text-red-200 text-xs flex items-start gap-2">
+            <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-red-400"></i>
+            <span id="client_form_error_text"></span>
+        </div>
+
         <form action="{{ url_for('register') }}" method="POST" id="register_form" class="space-y-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div>
@@ -21,9 +44,10 @@
                     <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
                         <i class="fa-solid fa-user text-xs"></i>
                     </span>
-                    <input type="text" name="username" value="{{ username or '' }}" required placeholder="ornek_ogrenci" 
+                    <input type="text" id="reg_username" name="username" value="{{ username or '' }}" required placeholder="ornek_ogrenci" maxlength="64"
                         class="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 transition-colors">
                 </div>
+                <p class="text-[11px] text-slate-500 mt-1">Harf, rakam, alt çizgi (_), nokta (.) ve tire (-) içerebilir (3-64 karakter; boşluklar otomatik _ olur).</p>
             </div>
 
             <div>

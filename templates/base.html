@@ -42,7 +42,7 @@
 
     {% set is_root = current_user and current_user.is_superadmin %}
     {% set is_auth_route = request.endpoint in ['login', 'register', 'login_2fa', 'logout', 'verify', 'resend_verification', 'forgot_password', 'reset_password'] %}
-    {% set maintenance_active = is_maintenance_mode if is_maintenance_mode is defined else true %}
+    {% set maintenance_active = is_maintenance_mode if is_maintenance_mode is defined else false %}
     {% set show_maintenance = maintenance_active and not is_root and not is_auth_route %}
 
     <!-- Interactive Cyber Network Background -->
@@ -199,6 +199,7 @@
     </nav>
 
     <!-- Flash Messages Container -->
+    {% if not show_maintenance %}
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full relative z-10">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
@@ -224,6 +225,7 @@
             {% endif %}
         {% endwith %}
     </div>
+    {% endif %}
 
     <!-- Main Content Block -->
     <main class="flex-grow relative z-10">
@@ -270,11 +272,40 @@
                 <i class="fa-solid fa-screwdriver-wrench text-3xl"></i>
             </div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-wider font-mono mb-3">SİTE BAKIMDA</h1>
-            <p class="text-slate-300 text-sm leading-relaxed mb-6 font-sans">
+            <p class="text-slate-300 text-sm leading-relaxed mb-5 font-sans">
                 Platformumuz şu anda planlı bakım ve altyapı güncellemesi aşamasındadır.<br>
                 Yeni kayıt oluşturabilir veya yönetici girişi yapabilirsiniz.
             </p>
-            <div class="pt-1 flex flex-col sm:flex-row gap-3 justify-center">
+
+            {% if current_user %}
+            <div class="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-mono">
+                <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                <span>Oturum açık: <strong class="text-white">{{ current_user.username }}</strong></span>
+            </div>
+            {% endif %}
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    <div class="mb-5 space-y-2 text-left">
+                        {% for category, message in messages %}
+                            {% set modal_alert = 'border-cyan-500/50 bg-cyan-950/70 text-cyan-200' %}
+                            {% if category == 'danger' %}
+                                {% set modal_alert = 'border-red-500/50 bg-red-950/70 text-red-200' %}
+                            {% elif category == 'warning' %}
+                                {% set modal_alert = 'border-amber-500/50 bg-amber-950/70 text-amber-200' %}
+                            {% elif category == 'success' %}
+                                {% set modal_alert = 'border-emerald-500/50 bg-emerald-950/70 text-emerald-200' %}
+                            {% endif %}
+                            <div class="flex items-start gap-2.5 p-3 border rounded-xl text-xs leading-relaxed {{ modal_alert }}">
+                                <i class="fa-solid fa-circle-info mt-0.5 shrink-0"></i>
+                                <span class="break-words">{{ message }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <div class="pt-1 flex flex-col sm:flex-row flex-wrap gap-3 justify-center">
                 <a href="{{ url_for('login') }}" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold font-mono tracking-wide shadow-lg shadow-cyan-600/30 transition-all duration-200 text-sm">
                     <i class="fa-solid fa-shield-halved"></i>
                     Yönetici Girişi
@@ -283,6 +314,12 @@
                     <i class="fa-solid fa-user-plus"></i>
                     Kayıt Ol
                 </a>
+                {% if current_user %}
+                <a href="{{ url_for('logout') }}" class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-red-950/80 border border-slate-700 hover:border-red-500/50 text-slate-200 hover:text-red-300 font-semibold font-mono tracking-wide transition-all duration-200 text-sm">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    Çıkış Yap
+                </a>
+                {% endif %}
             </div>
             <div class="mt-8 pt-4 border-t border-slate-800 text-xs text-slate-500 font-mono">
                 NÖHÜ Siber Güvenlik Kulübü &bull; Bakım Modu
@@ -295,7 +332,7 @@
     {% include 'partials/video_guide_modal.html' %}
 
     <!-- Main JS & Cyber Network JS -->
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}?v=register_fix_v4"></script>
     <script src="{{ url_for('static', filename='js/cyber_bg.js') }}?v=glass_fixed_v1"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {

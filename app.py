@@ -19,6 +19,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 
 from config import Config
 from models import db, User, Lab, UserLabProgress, LabWriteup, CyberEvent, UserFeedback
@@ -96,15 +97,24 @@ def ensure_permanent_session():
     if uid:
         user = User.query.get(uid)
         if not user:
-            session.clear()
+            session.pop('user_id', None)
+            session.pop('username', None)
+            session.pop('pending_2fa_user_id', None)
+            session.pop('csrf_token', None)
             return None
         if user.is_suspended:
             return _reject_suspended_user()
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
-    flash('Güvenlik oturumu yenilendi. Lütfen işlemi tekrar deneyin.', 'info')
-    return redirect(request.referrer or url_for('index'))
+    if request.is_json or request.path.startswith('/api/'):
+        return jsonify({'success': False, 'message': 'Güvenlik oturumu yenilendi. Lütfen sayfayı yenileyip tekrar deneyin.'}), 400
+    flash('Güvenlik oturumu yenilendi. Lütfen formu tekrar gönderin.', 'warning')
+    if request.method == 'POST' and request.path in ('/register', '/login', '/geri-bildirim', '/verify'):
+        return redirect(request.path)
+    if is_safe_url(request.referrer):
+        return redirect(request.referrer)
+    return redirect(url_for('index'))
 
 # Ensure database tables and initial seed data exist
 with app.app_context():
@@ -194,6 +204,10 @@ def superadmin_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+def _is_maintenance_active():
+    flag_path = os.path.join(app.root_path, 'tmp', 'maintenance.flag')
+    return os.path.exists(flag_path)
+
 # Context Processor for Nav and Auth State
 @app.context_processor
 def inject_user():
@@ -204,8 +218,7 @@ def inject_user():
             session.clear()
         else:
             current_user = user
-    flag_path = os.path.join(app.root_path, 'tmp', 'maintenance.flag')
-    return dict(current_user=current_user, support_email=SUPPORT_EMAIL, is_maintenance_mode=os.path.exists(flag_path))
+    return dict(current_user=current_user, support_email=SUPPORT_EMAIL, is_maintenance_mode=_is_maintenance_active())
 
 # HTTP Güvenlik Başlıkları (Security Headers)
 @app.after_request
@@ -370,67 +383,66 @@ def feedback_page():
 
 
 @app.route('/register', methods=['GET', 'POST'])
-@limiter.limit("30 per minute")
+@limiter.limit("60 per minute", methods=["POST"])
 def register():
+    existing_user = None
     if 'user_id' in session:
         user = User.query.get(session['user_id'])
         if user and not user.is_suspended:
-            return redirect(url_for('dashboard'))
+            existing_user = user
         else:
             session.clear()
 
     if request.method == 'POST':
-        username = request.form.get('username', '').strip()
+        raw_username = request.form.get('username', '').strip()
+        # Boşlukları alt çizgiye çevirerek kullanıcı deneyimini iyileştir
+        username = re.sub(r'\s+', '_', raw_username)
         email = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '').strip()
         confirm_password = request.form.get('confirm_password', '').strip()
 
         if not username or not email or not password:
             flash('Lütfen tüm zorunlu alanları doldurun.', 'danger')
-            return render_template('register.html', username=username, email=email)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
-        # Validate username format
-        if len(username) < 3 or not re.match(r'^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ\.\-]+$', username):
-            flash('Kullanıcı adı en az 3 karakter olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.', 'danger')
-            return render_template('register.html', username=username, email=email)
+        # Validate username format & length
+        if len(username) < 3 or len(username) > 64 or not re.match(r'^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ\.\-]+$', username):
+            flash('Kullanıcı adı 3-64 karakter uzunluğunda olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.', 'danger')
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Check reserved usernames
         if username.lower() in RESERVED_USERNAMES:
             flash('Bu kullanıcı adı sistem tarafından ayrılmıştır. Lütfen farklı bir kullanıcı adı seçiniz.', 'danger')
-            return render_template('register.html', username=username, email=email)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
-        # Validate email format
-        if not re.match(r'^[\w\.-]+@[\w\.-]+\.\w+$', email):
+        # Validate email format & length
+        if len(email) > 120 or '..' in email or not re.match(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$', email):
             flash('Geçerli bir e-posta adresi giriniz.', 'danger')
-            return render_template('register.html', username=username, email=email)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Case-insensitive username uniqueness check
         if User.query.filter(func.lower(User.username) == username.lower()).first():
             flash('Bu kullanıcı adı zaten kullanılmaktadır.', 'danger')
-            return render_template('register.html', username=username, email=email)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Case-insensitive email uniqueness check
         if User.query.filter(func.lower(User.email) == email.lower()).first():
             flash('Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.', 'danger')
-            return render_template('register.html', username=username, email=email)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Check password match
         if password != confirm_password:
             flash('Girilen şifreler birbiriyle uyuşmuyor.', 'danger')
-            return render_template('register.html', username=username, email=email)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Validate password complexity (Regex harf + rakam)
         is_valid_pw, pw_msg = validate_password_complexity(password)
         if not is_valid_pw:
             flash(pw_msg, 'danger')
-            return render_template('register.html', username=username, email=email)
-
-        # Generate Cryptographically Secure Verification Code + 15 min expiry
-        code = generate_verification_code()
-        expires_at = datetime.utcnow() + timedelta(minutes=15)
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         is_root = (username.lower() in ['admin', 'root']) or (email.lower() == 'admin@cyberhub.local')
-        # E-posta doğrulama kapatıldı: Tüm yeni kayıtlar anında aktif ve doğrulanmış başlar
+        # E-posta doğrulama kapatıldı: Yeni kayıtlar doğrulanmış olarak 'unregistered' (Kayıtsız) rolünde başlar
         new_user = User(
             username=username,
             email=email,
@@ -445,8 +457,18 @@ def register():
             failed_login_attempts=0
         )
         new_user.set_password(password)
-        db.session.add(new_user)
-        db.session.commit()
+        try:
+            db.session.add(new_user)
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash('Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.', 'danger')
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
+        except Exception:
+            db.session.rollback()
+            app.logger.exception('Registration failed')
+            flash('Kayıt sırasında beklenmeyen bir veritabanı hatası oluştu. Lütfen tekrar deneyin.', 'danger')
+            return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Oturumu doğrudan aç ve kullanıcıyı panele yönlendir (bekleme ve kod engeli yok)
         session.clear()
@@ -455,11 +477,13 @@ def register():
         session.permanent = True
         if is_root:
             flash(f'🎉 Kaydınız başarıyla tamamlandı! Hoş geldiniz, {new_user.username}.', 'success')
+        elif _is_maintenance_active():
+            flash(f'🎉 Kaydınız başarıyla alındı, hoş geldiniz {new_user.username}! Platform bakım süreci tamamlandığında ve yönetici hesabınızı "Öğrenci" rolüne onayladığında laboratuvarlara erişebilirsiniz.', 'success')
         else:
             flash(f'🎉 Kaydınız alındı, hoş geldiniz {new_user.username}! Hesabınız şu anda "Kayıtsız" rolündedir; yönetici tarafından "Öğrenci" rolüne onaylandığında laboratuvarlara erişebilirsiniz.', 'info')
         return redirect(url_for('dashboard'))
 
-    return render_template('register.html')
+    return render_template('register.html', existing_user=existing_user)
 
 @app.route('/resend-verification', methods=['POST'])
 @limiter.limit("20 per minute")
@@ -555,7 +579,8 @@ def login():
     if 'user_id' in session:
         user = User.query.get(session['user_id'])
         if user and not user.is_suspended:
-            return redirect(url_for('dashboard'))
+            if user.is_superadmin or not _is_maintenance_active():
+                return redirect(url_for('dashboard'))
         else:
             session.clear()
 

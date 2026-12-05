@@ -10,18 +10,44 @@ document.addEventListener('DOMContentLoaded', () => {
 function initPasswordStrengthChecker() {
     const passwordInput = document.getElementById('reg_password');
     const confirmInput = document.getElementById('reg_confirm_password');
+    const usernameInput = document.getElementById('reg_username');
     const ruleLength = document.getElementById('rule_length');
     const ruleLetter = document.getElementById('rule_letter');
     const ruleNumber = document.getElementById('rule_number');
     const ruleMatch = document.getElementById('rule_match');
     const ruleMatchText = document.getElementById('rule_match_text');
     const form = document.getElementById('register_form');
+    const submitBtn = document.getElementById('register_btn');
+    const errorBox = document.getElementById('client_form_error');
+    const errorText = document.getElementById('client_form_error_text');
 
     if (!passwordInput) return;
 
+    if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        submitBtn.classList.add('cursor-pointer');
+    }
+
+    function showError(msg) {
+        if (errorBox && errorText) {
+            errorText.textContent = msg;
+            errorBox.classList.remove('hidden');
+            errorBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else {
+            alert(msg);
+        }
+    }
+
+    function clearError() {
+        if (errorBox) {
+            errorBox.classList.add('hidden');
+        }
+    }
+
     function checkPassword() {
-        const val = passwordInput.value || '';
-        const confirmVal = confirmInput ? (confirmInput.value || '') : '';
+        const val = (passwordInput.value || '').trim();
+        const confirmVal = confirmInput ? (confirmInput.value || '').trim() : '';
 
         // Min 6 chars
         const hasLength = val.length >= 6;
@@ -48,11 +74,22 @@ function initPasswordStrengthChecker() {
         return hasLength && hasLetter && hasNumber;
     }
 
-    passwordInput.addEventListener('input', checkPassword);
+    passwordInput.addEventListener('input', () => {
+        clearError();
+        checkPassword();
+    });
     passwordInput.addEventListener('change', checkPassword);
+
     if (confirmInput) {
-        confirmInput.addEventListener('input', checkPassword);
+        confirmInput.addEventListener('input', () => {
+            clearError();
+            checkPassword();
+        });
         confirmInput.addEventListener('change', checkPassword);
+    }
+
+    if (usernameInput) {
+        usernameInput.addEventListener('input', clearError);
     }
 
     // Run check once on load in case browser autofills values
@@ -61,18 +98,39 @@ function initPasswordStrengthChecker() {
     // Form submit validation
     if (form) {
         form.addEventListener('submit', (e) => {
+            clearError();
+
+            if (usernameInput) {
+                const normalizedUsername = (usernameInput.value || '').trim().replace(/\s+/g, '_');
+                if (normalizedUsername.length < 3 || normalizedUsername.length > 64) {
+                    e.preventDefault();
+                    usernameInput.focus();
+                    showError('Kullanıcı adı 3-64 karakter uzunluğunda olmalıdır.');
+                    return false;
+                }
+                if (!/^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ.\-]+$/.test(normalizedUsername)) {
+                    e.preventDefault();
+                    usernameInput.focus();
+                    showError('Kullanıcı adı yalnızca harf, rakam, alt çizgi (_), nokta (.) ve tire (-) içerebilir.');
+                    return false;
+                }
+            }
+
             const isValid = checkPassword();
-            const confirmVal = confirmInput ? (confirmInput.value || '') : '';
+            const trimmedPassword = (passwordInput.value || '').trim();
+            const confirmVal = confirmInput ? (confirmInput.value || '').trim() : '';
+
             if (!isValid) {
                 e.preventDefault();
                 passwordInput.focus();
-                alert('Lütfen şifre güvenlik kriterlerini (en az 6 karakter, en az bir harf ve bir rakam) sağlayınız.');
+                showError('Lütfen şifre güvenlik kriterlerini (en az 6 karakter, en az bir harf ve bir rakam) sağlayınız.');
                 return false;
             }
-            if (confirmInput && passwordInput.value !== confirmVal) {
+
+            if (confirmInput && trimmedPassword !== confirmVal) {
                 e.preventDefault();
                 confirmInput.focus();
-                alert('Girilen şifreler birbiriyle uyuşmuyor.');
+                showError('Girilen şifreler birbiriyle uyuşmuyor.');
                 return false;
             }
         });
