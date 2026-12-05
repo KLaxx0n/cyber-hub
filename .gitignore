@@ -1,0 +1,18 @@
+# Environment & server-specific config (preserve on Plesk)
+.env
+config.php
+
+# Runtime storage (preserve sessions, rate limits, and SQLite DB on Plesk)
+storage/sessions/*
+!storage/sessions/.gitkeep
+storage/ratelimit/*
+!storage/ratelimit/.gitkeep
+storage/data/*.sqlite
+storage/data/*.sqlite-wal
+storage/data/*.sqlite-shm
+storage/data/.seeded
+!storage/data/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db

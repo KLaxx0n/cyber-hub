@@ -1,0 +1,586 @@
+<?php
+declare(strict_types=1);
+
+final class AuthController
+{
+    private const RESERVED_USERNAMES = [
+        'admin', 'administrator', 'root', 'system', 'superuser',
+        'founder', 'moderator', 'support', 'sefa_admin', 'aziz_red',
+    ];
+
+    public static function register(PDO $pdo, array $config): void
+    {
+        $existingUser = null;
+        if (!empty($_SESSION['user_id'])) {
+            $u = UserModel::findById($pdo, (int)$_SESSION['user_id']);
+            if ($u && empty($u['is_suspended'])) {
+                $existingUser = $u;
+            } else {
+                unset($_SESSION['user_id'], $_SESSION['username'], $_SESSION['pending_2fa_user_id']);
+            }
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            RateLimiter::enforce($config['base_dir'], 'register', 60, 60, '/register');
+            Security::verifyCsrfOrRedirect('/register');
+
+            $rawUsername = trim((string)($_POST['username'] ?? ''));
+            $username = preg_replace('/\s+/u', '_', $rawUsername) ?? $rawUsername;
+            $email = strtolower(trim((string)($_POST['email'] ?? '')));
+            $password = trim((string)($_POST['password'] ?? ''));
+            $confirm = trim((string)($_POST['confirm_password'] ?? ''));
+
+            if ($username === '' || $email === '' || $password === '') {
+                flash('Lütfen tüm zorunlu alanları doldurun.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            $uLen = mb_strlen($username, 'UTF-8');
+            if ($uLen < 3 || $uLen > 64 || !preg_match('/^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ.\-]+$/u', $username)) {
+                flash('Kullanıcı adı 3-64 karakter uzunluğunda olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            if (in_array(strtolower($username), self::RESERVED_USERNAMES, true)) {
+                flash('Bu kullanıcı adı sistem tarafından ayrılmıştır. Lütfen farklı bir kullanıcı adı seçiniz.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            if (strlen($email) > 120 || str_contains($email, '..') || !preg_match('/^[a-zA-Z0-9_.+\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+$/', $email)) {
+                flash('Geçerli bir e-posta adresi giriniz.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            if (UserModel::findByUsernameCI($pdo, $username)) {
+                flash('Bu kullanıcı adı zaten kullanılmaktadır.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            if (UserModel::findByEmail($pdo, $email)) {
+                flash('Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            if ($password !== $confirm) {
+                flash('Girilen şifreler birbiriyle uyuşmuyor.', 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            [$validPw, $pwMsg] = validate_password_complexity($password);
+            if (!$validPw) {
+                flash($pwMsg, 'danger');
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            $isRoot = in_array(strtolower($username), ['sefa_gumus', 'sefagumus', 'sefa'], true) || ($email === 'gsefa5683@gmail.com');
+            try {
+                $stmt = $pdo->prepare('
+                    INSERT INTO users (username, email, password_hash, is_verified, verification_code, verification_code_expires_at, is_leader, is_founder, role, score, is_suspended, failed_login_attempts, assigned_team, created_at)
+                    VALUES (?, ?, ?, 1, NULL, NULL, ?, ?, ?, 0, 0, 0, ?, ?)
+                ');
+                $stmt->execute([
+                    $username,
+                    $email,
+                    UserModel::hashPassword($password),
+                    $isRoot ? 1 : 0,
+                    $isRoot ? 1 : 0,
+                    $isRoot ? 'root' : 'unregistered',
+                    'unassigned',
+                    utc_now_str(),
+                ]);
+            } catch (PDOException $e) {
+                if ((string)$e->getCode() === '23000') {
+                    flash('Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.', 'danger');
+                } else {
+                    flash('Kayıt sırasında veritabanı hatası oluştu. Lütfen tekrar deneyin.', 'danger');
+                }
+                render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
+            }
+
+            $newId = (int)$pdo->lastInsertId();
+            $createdUser = $newId > 0 ? UserModel::findById($pdo, $newId) : null;
+            if (!$createdUser) {
+                $createdUser = UserModel::findByEmail($pdo, $email) ?: UserModel::findByUsernameCI($pdo, $username);
+                $newId = $createdUser ? (int)$createdUser['id'] : 0;
+            }
+
+            if ($newId <= 0 || !$createdUser) {
+                flash('Hesap oluşturuldu ancak oturum başlatılamadı. Lütfen giriş sayfasından giriş yapınız.', 'warning');
+                redirect_to(url_for('login'));
+            }
+
+            Security::resetSessionPreservingFlashes(['user_id' => $newId, 'username' => (string)$createdUser['username']]);
+            if ($isRoot) {
+                flash("🎉 Kaydınız başarıyla tamamlandı! Hoş geldiniz, {$createdUser['username']}.", 'success');
+            } else {
+                flash("🎉 Kaydınız alındı, hoş geldiniz {$createdUser['username']}! Hesabınız şu anda \"Kayıtsız\" rolündedir; yönetici tarafından \"Öğrenci\" rolüne onaylandığında laboratuvarlara erişebilirsiniz.", 'info');
+            }
+            redirect_to(url_for('dashboard'));
+        }
+
+        render_view('register', ['existing_user' => $existingUser, 'current_user' => $existingUser]);
+    }
+
+    public static function resendVerification(PDO $pdo, array $config): void
+    {
+        RateLimiter::enforce($config['base_dir'], 'resend_verification', 20, 60, '/resend-verification');
+        Security::verifyCsrfOrRedirect();
+
+        $email = strtolower(trim((string)($_POST['email'] ?? '')));
+        $user = $email !== '' ? UserModel::findByEmail($pdo, $email) : null;
+        if (!$user) {
+            flash('Kullanıcı bulunamadı.', 'danger');
+            redirect_to(url_for('register'));
+        }
+        if (!empty($user['is_suspended'])) {
+            flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+            redirect_to(url_for('login'));
+        }
+        if (!empty($user['is_verified'])) {
+            flash('Hesabınız zaten doğrulanmış. Giriş yapabilirsiniz.', 'info');
+            redirect_to(url_for('login'));
+        }
+
+        $newCode = generate_verification_code();
+        $exp = utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE users SET verification_code = ?, verification_code_expires_at = ? WHERE id = ?')
+            ->execute([$newCode, $exp, $user['id']]);
+
+        [$sent] = MailService::sendVerificationEmail($config, $email, (string)$user['username'], $newCode);
+        $_SESSION['pending_verify_email'] = $email;
+        if ($sent) {
+            flash("Yeni doğrulama kodunuz {$email} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.", 'success');
+        } else {
+            flash('Yeni doğrulama kodunuz oluşturuldu. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'info');
+        }
+        redirect_to(url_for('verify', ['email' => $email]));
+    }
+
+    public static function verify(PDO $pdo, array $config): void
+    {
+        $email = (string)($_GET['email'] ?? ($_POST['email'] ?? ($_SESSION['pending_verify_email'] ?? '')));
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            RateLimiter::enforce($config['base_dir'], 'verify', 30, 60, '/verify');
+            Security::verifyCsrfOrRedirect();
+
+            $email = strtolower(trim((string)($_POST['email'] ?? '')));
+            $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+
+            if ($email === '') {
+                flash('Lütfen e-posta adresinizi giriniz.', 'danger');
+                render_view('verify', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+            if ($code === '') {
+                flash('Lütfen 6 haneli doğrulama kodunu giriniz.', 'danger');
+                render_view('verify', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            $user = UserModel::findByEmail($pdo, $email);
+            if (!$user) {
+                flash('Bu e-posta adresiyle kayıtlı bir hesap bulunamadı.', 'danger');
+                render_view('verify', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+            if (!empty($user['is_suspended'])) {
+                flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+                redirect_to(url_for('login'));
+            }
+            if (!empty($user['is_verified'])) {
+                flash('Hesabınız zaten onaylanmış! Giriş yapabilirsiniz.', 'success');
+                redirect_to(url_for('login'));
+            }
+
+            $isValid = false;
+            $storedCode = strtoupper((string)($user['verification_code'] ?? ''));
+            if ($storedCode !== '' && hash_equals($storedCode, $code)) {
+                $exp = parse_utc_datetime($user['verification_code_expires_at'] ?? null);
+                if ($exp && utc_now() > $exp) {
+                    flash('Doğrulama kodunun geçerlilik süresi (15 dakika) dolmuştur. Lütfen "Kodu Tekrar Gönder" butonuna basınız.', 'warning');
+                    render_view('verify', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+                }
+                $isValid = true;
+            }
+
+            if ($isValid) {
+                $pdo->prepare('UPDATE users SET is_verified = 1, verification_code = NULL, verification_code_expires_at = NULL, failed_login_attempts = 0 WHERE id = ?')
+                    ->execute([$user['id']]);
+                unset($_SESSION['pending_verify_email']);
+                Security::resetSessionPreservingFlashes([
+                    'user_id' => (int)$user['id'],
+                    'username' => (string)$user['username'],
+                ]);
+                flash("Tebrikler Ajan {$user['username']}! E-posta doğrulamanız başarıyla tamamlandı ve hesabınız aktifleştirildi.", 'success');
+                redirect_to(url_for('dashboard'));
+            }
+
+            flash('Hatalı doğrulama kodu! Lütfen e-postanıza (veya Spam klasörünüze) gelen 6 haneli kodu kontrol ediniz.', 'danger');
+            render_view('verify', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+        }
+
+        render_view('verify', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+    }
+
+    public static function login(PDO $pdo, array $config): void
+    {
+        if (!empty($_SESSION['user_id'])) {
+            $u = UserModel::findById($pdo, (int)$_SESSION['user_id']);
+            if ($u && empty($u['is_suspended'])) {
+                redirect_to(url_for('dashboard'));
+            }
+            $_SESSION = ['csrf_token' => Security::csrfToken()];
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            RateLimiter::enforce($config['base_dir'], 'login', 30, 60, '/login');
+            Security::verifyCsrfOrRedirect();
+
+            $loginId = trim((string)($_POST['login_id'] ?? ''));
+            $password = trim((string)($_POST['password'] ?? ''));
+
+            if ($loginId === '' || $password === '') {
+                flash('Lütfen kullanıcı adı/e-posta ve şifrenizi girin.', 'danger');
+                render_view('login', ['login_id' => $loginId, 'current_user' => null]);
+            }
+
+            $user = UserModel::findByLoginId($pdo, $loginId, true);
+            if (!$user) {
+                flash('Bu kullanıcı adı veya e-posta ile kayıtlı bir hesap bulunamadı.', 'danger');
+                render_view('login', ['login_id' => $loginId, 'current_user' => null]);
+            }
+
+            if (!empty($user['is_suspended'])) {
+                flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+                render_view('login', ['login_id' => $loginId, 'current_user' => null]);
+            }
+
+            $matchedLegacyScrypt = false;
+            $passwordValid = UserModel::checkPassword($user, $password, $matchedLegacyScrypt);
+
+            if (!$passwordValid) {
+                $attempts = ((int)($user['failed_login_attempts'] ?? 0)) + 1;
+                if ($attempts >= 3) {
+                    $pdo->prepare('UPDATE users SET failed_login_attempts = ?, is_suspended = 1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = ?')->execute([$attempts, $user['id']]);
+                    flash('🚨 Şifrenizi 3 kez üst üste hatalı girdiniz! Hesabınız güvenlik için askıya alındı ve giriş kapatıldı. Askıyı yalnızca Root (Süper Yönetici) kaldırabilir.', 'danger');
+                } else {
+                    $remaining = 3 - $attempts;
+                    $pdo->prepare('UPDATE users SET failed_login_attempts = ? WHERE id = ?')->execute([$attempts, $user['id']]);
+                    flash("Girdiğiniz şifre hatalı! Kalan giriş hakkınız: {$remaining}.", 'danger');
+                }
+                render_view('login', ['login_id' => $loginId, 'current_user' => null]);
+            }
+
+            // Transparently upgrade migrated Werkzeug scrypt hashes to fast bcrypt after verified real-password login
+            if ($matchedLegacyScrypt) {
+                $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+                    ->execute([UserModel::hashPassword($password), $user['id']]);
+            }
+
+            if ((int)($user['failed_login_attempts'] ?? 0) > 0) {
+                $pdo->prepare('UPDATE users SET failed_login_attempts = 0 WHERE id = ?')->execute([$user['id']]);
+            }
+            if (empty($user['is_verified'])) {
+                $pdo->prepare('UPDATE users SET is_verified = 1 WHERE id = ?')->execute([$user['id']]);
+            }
+
+            $isRoot = in_array(strtolower((string)$user['username']), ['sefa_gumus', 'sefagumus', 'sefa'], true)
+                || strtolower((string)$user['email']) === 'gsefa5683@gmail.com';
+            if ($isRoot) {
+                $pdo->prepare('UPDATE users SET role = ?, is_founder = 1, is_leader = 1, is_verified = 1, failed_login_attempts = 0 WHERE id = ?')
+                    ->execute(['root', $user['id']]);
+            }
+
+            if (!empty($user['two_factor_enabled']) && !empty($user['totp_secret'])) {
+                Security::resetSessionPreservingFlashes(['pending_2fa_user_id' => (int)$user['id']]);
+                flash('İki Adımlı Doğrulama (2FA) aktif. Lütfen Google Authenticator uygulamanızdaki 6 haneli kodu giriniz.', 'info');
+                redirect_to(url_for('login_2fa'));
+            }
+
+            Security::resetSessionPreservingFlashes([
+                'user_id' => (int)$user['id'],
+                'username' => (string)$user['username'],
+            ]);
+            flash("Hoş geldin, Ajan {$user['username']}! Sisteme güvenli bağlantı kuruldu.", 'success');
+
+            $nextUrl = $_GET['next'] ?? '';
+            if (is_string($nextUrl) && is_safe_url($nextUrl)) {
+                redirect_to($nextUrl);
+            }
+            redirect_to(url_for('dashboard'));
+        }
+
+        render_view('login', ['current_user' => null]);
+    }
+
+    public static function login2fa(PDO $pdo): void
+    {
+        $pendingId = $_SESSION['pending_2fa_user_id'] ?? null;
+        if (!$pendingId) {
+            flash('Lütfen önce kullanıcı adı ve şifrenizle giriş yapınız.', 'warning');
+            redirect_to(url_for('login'));
+        }
+
+        $user = UserModel::findById($pdo, (int)$pendingId);
+        if (!$user || empty($user['two_factor_enabled']) || empty($user['totp_secret'])) {
+            unset($_SESSION['pending_2fa_user_id']);
+            redirect_to(url_for('login'));
+        }
+        if (!empty($user['is_suspended'])) {
+            unset($_SESSION['pending_2fa_user_id']);
+            flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+            redirect_to(url_for('login'));
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            Security::verifyCsrfOrRedirect();
+            $otpCode = str_replace(' ', '', trim((string)($_POST['otp_code'] ?? '')));
+            if ($otpCode === '' || strlen($otpCode) !== 6) {
+                flash('Lütfen 6 haneli doğrulama kodunu eksiksiz giriniz.', 'danger');
+                render_view('login_2fa', ['username' => $user['username'], 'current_user' => null]);
+            }
+
+            if (Totp::verify((string)$user['totp_secret'], $otpCode, 1)) {
+                Security::resetSessionPreservingFlashes([
+                    'user_id' => (int)$user['id'],
+                    'username' => (string)$user['username'],
+                ]);
+                flash("2FA doğrulaması başarılı! Hoş geldin, Ajan {$user['username']}.", 'success');
+                redirect_to(url_for('dashboard'));
+            }
+
+            flash('Geçersiz veya süresi dolmuş 2FA kodu. Lütfen Authenticator uygulamasını kontrol edip tekrar deneyiniz.', 'danger');
+            render_view('login_2fa', ['username' => $user['username'], 'current_user' => null]);
+        }
+
+        render_view('login_2fa', ['username' => $user['username'], 'current_user' => null]);
+    }
+
+    public static function twoFactorSetup(PDO $pdo): void
+    {
+        $user = AuthGuard::requireLogin($pdo);
+        if (!empty($user['two_factor_enabled'])) {
+            flash('İki Adımlı Doğrulama (2FA) hesabınızda zaten aktif durumda.', 'info');
+            redirect_to(url_for('dashboard'));
+        }
+
+        $secret = (string)($user['totp_secret'] ?? '');
+        if ($secret === '') {
+            $secret = Totp::randomBase32();
+            $pdo->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$secret, $user['id']]);
+            $user['totp_secret'] = $secret;
+        }
+
+        $uri = Totp::provisioningUri($secret, (string)$user['email'], 'NOHU Cyber-Hub');
+        $qrDataUri = QrCode::svgDataUri($uri);
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            Security::verifyCsrfOrRedirect();
+            $otpCode = str_replace(' ', '', trim((string)($_POST['otp_code'] ?? '')));
+            if (Totp::verify($secret, $otpCode, 1)) {
+                $pdo->prepare('UPDATE users SET two_factor_enabled = 1 WHERE id = ?')->execute([$user['id']]);
+                flash('Tebrikler! İki Adımlı Doğrulama (2FA) başarıyla aktifleştirildi. Hesabınız artık zırhlı!', 'success');
+                redirect_to(url_for('dashboard'));
+            }
+            flash('Girilen 6 haneli kod doğrulanamadı. Lütfen Authenticator uygulamanızdaki güncel kodu deneyiniz.', 'danger');
+        }
+
+        render_view('two_factor_setup', [
+            'user' => $user,
+            'current_user' => $user,
+            'secret' => $secret,
+            'qr_data_uri' => $qrDataUri,
+        ]);
+    }
+
+    public static function twoFactorDisable(PDO $pdo): void
+    {
+        Security::verifyCsrfOrRedirect();
+        $user = AuthGuard::requireLogin($pdo);
+        $password = trim((string)($_POST['password'] ?? ''));
+
+        if (!UserModel::checkPassword($user, $password)) {
+            flash('2FA korumasını kapatmak için şifrenizi doğru girmelisiniz.', 'danger');
+            redirect_to(url_for('dashboard'));
+        }
+
+        $pdo->prepare('UPDATE users SET two_factor_enabled = 0, totp_secret = NULL WHERE id = ?')->execute([$user['id']]);
+        flash('İki Adımlı Doğrulama (2FA) başarıyla devre dışı bırakıldı.', 'warning');
+        redirect_to(url_for('dashboard'));
+    }
+
+    public static function logout(): void
+    {
+        Security::resetSessionPreservingFlashes([]);
+        flash('Oturum başarıyla sonlandırıldı. Güvenli çıkış yapıldı.', 'info');
+        redirect_to(url_for('index'));
+    }
+
+    public static function changePassword(PDO $pdo): void
+    {
+        $user = AuthGuard::requireLogin($pdo);
+        if (!empty($_POST['csrf_token'])) {
+            Security::verifyCsrfOrRedirect();
+        }
+
+        $currentPw = trim((string)($_POST['current_password'] ?? ''));
+        $newPw = trim((string)($_POST['new_password'] ?? ''));
+        $confirmPw = trim((string)($_POST['confirm_password'] ?? ''));
+
+        if ($currentPw === '' || $newPw === '' || $confirmPw === '') {
+            flash('Lütfen tüm şifre alanlarını eksiksiz doldurunuz.', 'danger');
+            redirect_to(url_for('dashboard') . '#security-settings');
+        }
+        if (!UserModel::checkPassword($user, $currentPw)) {
+            flash('Mevcut şifrenizi hatalı girdiniz! Şifrenizi unuttuysanız aşağıdaki "Şifremi Unuttum" seçeneğini kullanabilirsiniz.', 'danger');
+            redirect_to(url_for('dashboard') . '#security-settings');
+        }
+        if ($newPw !== $confirmPw) {
+            flash('Yeni şifreler birbiriyle uyuşmuyor. Lütfen tekrar deneyiniz.', 'danger');
+            redirect_to(url_for('dashboard') . '#security-settings');
+        }
+        if ($currentPw === $newPw) {
+            flash('Yeni şifreniz mevcut şifrenizle aynı olamaz.', 'warning');
+            redirect_to(url_for('dashboard') . '#security-settings');
+        }
+
+        [$validPw, $pwMsg] = validate_password_complexity($newPw);
+        if (!$validPw) {
+            flash($pwMsg, 'danger');
+            redirect_to(url_for('dashboard') . '#security-settings');
+        }
+
+        $pdo->prepare('UPDATE users SET password_hash = ?, failed_login_attempts = 0 WHERE id = ?')
+            ->execute([UserModel::hashPassword($newPw), $user['id']]);
+
+        flash('🔐 Şifreniz başarıyla güncellendi! Yeni şifreniz anında aktif edildi.', 'success');
+        redirect_to(url_for('dashboard') . '#security-settings');
+    }
+
+    public static function dashboardForgotPasswordRequest(PDO $pdo, array $config): void
+    {
+        $user = AuthGuard::requireLogin($pdo);
+        if (!empty($_POST['csrf_token'])) {
+            Security::verifyCsrfOrRedirect();
+        }
+
+        $resetCode = generate_verification_code();
+        $exp = utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE users SET reset_token = ?, reset_token_expires_at = ? WHERE id = ?')
+            ->execute([$resetCode, $exp, $user['id']]);
+
+        [$sent] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $resetCode);
+        if ($sent) {
+            flash("6 haneli şifre sıfırlama kodunuz kayıtlı e-posta adresinize ({$user['email']}) gönderildi.", 'success');
+        } else {
+            flash("Şifre sıfırlama kodunuz üretildi: [ {$resetCode} ]", 'info');
+        }
+        redirect_to(url_for('reset_password', ['email' => $user['email']]));
+    }
+
+    public static function forgotPassword(PDO $pdo, array $config): void
+    {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            RateLimiter::enforce($config['base_dir'], 'forgot_password', 15, 60, '/forgot-password');
+            if (!empty($_POST['csrf_token'])) {
+                Security::verifyCsrfOrRedirect();
+            }
+
+            $loginId = trim((string)($_POST['login_id'] ?? ''));
+            if ($loginId === '') {
+                flash('Lütfen kullanıcı adı veya e-posta adresinizi giriniz.', 'danger');
+                render_view('forgot_password', ['current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            $user = UserModel::findByLoginId($pdo, $loginId, false);
+            if (!$user) {
+                flash('Bu kullanıcı adı veya e-posta ile kayıtlı bir hesap bulunamadı.', 'danger');
+                render_view('forgot_password', ['login_id' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+            if (!empty($user['is_suspended'])) {
+                flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+                redirect_to(url_for('login'));
+            }
+
+            $resetCode = generate_verification_code();
+            $exp = utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+            $pdo->prepare('UPDATE users SET reset_token = ?, reset_token_expires_at = ? WHERE id = ?')
+                ->execute([$resetCode, $exp, $user['id']]);
+
+            [$sent] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $resetCode);
+            if ($sent) {
+                flash("6 haneli şifre sıfırlama kodu {$user['email']} adresinize gönderildi.", 'success');
+            } elseif (empty($config['app_debug'])) {
+                flash('E-posta şu an gönderilemedi. Korumalı hesaplar için lütfen yönetici ile iletişime geçiniz.', 'warning');
+                redirect_to(url_for('login'));
+            } else {
+                flash("Şifre sıfırlama kodunuz üretildi: [ {$resetCode} ]", 'info');
+            }
+            redirect_to(url_for('reset_password', ['email' => $user['email']]));
+        }
+
+        $prefill = (string)($_GET['email'] ?? '');
+        render_view('forgot_password', ['login_id' => $prefill, 'current_user' => AuthGuard::currentUser($pdo)]);
+    }
+
+    public static function resetPassword(PDO $pdo, array $config): void
+    {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            RateLimiter::enforce($config['base_dir'], 'reset_password', 15, 60, '/reset-password');
+            if (!empty($_POST['csrf_token'])) {
+                Security::verifyCsrfOrRedirect();
+            }
+
+            $loginId = trim((string)($_POST['email'] ?? ''));
+            $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+            $newPw = trim((string)($_POST['new_password'] ?? ''));
+            $confirmPw = trim((string)($_POST['confirm_password'] ?? ''));
+
+            if ($loginId === '' || $code === '' || $newPw === '' || $confirmPw === '') {
+                flash('Lütfen tüm alanları eksiksiz doldurunuz.', 'danger');
+                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            $user = UserModel::findByLoginId($pdo, $loginId, false);
+            if (!$user) {
+                flash('Kullanıcı hesabı bulunamadı.', 'danger');
+                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+            if (!empty($user['is_suspended'])) {
+                flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+                redirect_to(url_for('login'));
+            }
+
+            $storedToken = strtoupper(trim((string)($user['reset_token'] ?? '')));
+            if ($storedToken === '' || !hash_equals($storedToken, $code)) {
+                flash('Girilen 6 haneli güvenlik kodu hatalı!', 'danger');
+                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            $exp = parse_utc_datetime($user['reset_token_expires_at'] ?? null);
+            if ($exp && $exp < utc_now()) {
+                flash('Güvenlik kodunun 15 dakikalık süresi dolmuş. Lütfen yeni bir kod talep ediniz.', 'danger');
+                redirect_to(url_for('forgot_password', ['email' => $user['email']]));
+            }
+
+            if ($newPw !== $confirmPw) {
+                flash('Girilen yeni şifreler birbiriyle uyuşmuyor.', 'danger');
+                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            [$validPw, $pwMsg] = validate_password_complexity($newPw);
+            if (!$validPw) {
+                flash($pwMsg, 'danger');
+                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            $pdo->prepare('UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires_at = NULL, failed_login_attempts = 0 WHERE id = ?')
+                ->execute([UserModel::hashPassword($newPw), $user['id']]);
+
+            flash('🎉 Şifreniz başarıyla sıfırlandı! Yeni şifrenizle giriş yapabilirsiniz.', 'success');
+            redirect_to(url_for('login'));
+        }
+
+        $email = (string)($_GET['email'] ?? '');
+        $code = (string)($_GET['code'] ?? '');
+        render_view('reset_password', ['email' => $email, 'code' => $code, 'current_user' => AuthGuard::currentUser($pdo)]);
+    }
+}
