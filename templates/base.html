@@ -41,7 +41,7 @@
 <body class="flex flex-col min-h-screen text-slate-200">
 
     {% set is_root = current_user and current_user.is_superadmin %}
-    {% set is_auth_route = request.endpoint in ['login', 'register', 'login_2fa', 'logout', 'verify', 'resend_verification', 'forgot_password', 'reset_password'] %}
+    {% set is_auth_route = request.endpoint in ['login', 'register', 'login_2fa', 'logout', 'verify', 'resend_verification', 'forgot_password', 'verify_reset_code', 'resend_reset_code', 'reset_password'] %}
     {% set maintenance_active = is_maintenance_mode if is_maintenance_mode is defined else false %}
     {% set show_maintenance = maintenance_active and not is_root and not is_auth_route %}
 

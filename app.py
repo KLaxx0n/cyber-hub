@@ -110,7 +110,7 @@ def handle_csrf_error(e):
     if request.is_json or request.path.startswith('/api/'):
         return jsonify({'success': False, 'message': 'Güvenlik oturumu yenilendi. Lütfen sayfayı yenileyip tekrar deneyin.'}), 400
     flash('Güvenlik oturumu yenilendi. Lütfen formu tekrar gönderin.', 'warning')
-    if request.method == 'POST' and request.path in ('/register', '/login', '/geri-bildirim', '/verify'):
+    if request.method == 'POST' and request.path in ('/register', '/login', '/geri-bildirim', '/verify', '/forgot-password', '/reset-password', '/reset-password/verify'):
         return redirect(request.path)
     if is_safe_url(request.referrer):
         return redirect(request.referrer)
@@ -854,7 +854,6 @@ def change_password():
 
 @app.route('/dashboard/forgot-password-request', methods=['POST'])
 @login_required
-@csrf.exempt
 def dashboard_forgot_password_request():
     user = User.query.get(session['user_id'])
     reset_code = generate_verification_code()
@@ -862,17 +861,20 @@ def dashboard_forgot_password_request():
     user.reset_token_expires_at = datetime.utcnow() + timedelta(minutes=15)
     db.session.commit()
 
+    session['pending_reset_email'] = user.email
+    session.pop('verified_reset_user_id', None)
+    session.pop('verified_reset_token', None)
+
     sent, mail_msg = send_password_reset_email(user.email, user.username, reset_code)
     if sent:
-        flash(f"6 haneli şifre sıfırlama kodunuz kayıtlı e-posta adresinize ({user.email}) gönderildi.", 'success')
+        flash(f'6 haneli şifre sıfırlama kodunuz kayıtlı e-posta adresinize ({user.email}) gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'success')
     else:
-        print(f"[*] (GELİŞTİRİCİ KONSOLU) Şifre Sıfırlama Kodu: {reset_code}")
-        flash(f"Şifre sıfırlama kodunuz üretildi: [ {reset_code} ]", 'info')
+        app.logger.error('Dashboard password reset email failed for %s: %s', user.email, mail_msg)
+        flash('Şifre sıfırlama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.', 'warning')
 
-    return redirect(url_for('reset_password', email=user.email))
+    return redirect(url_for('verify_reset_code', email=user.email))
 
 @app.route('/forgot-password', methods=['GET', 'POST'])
-@csrf.exempt
 @limiter.limit("15 per minute")
 def forgot_password():
     if request.method == 'POST':
@@ -896,67 +898,147 @@ def forgot_password():
         user.reset_token_expires_at = datetime.utcnow() + timedelta(minutes=15)
         db.session.commit()
 
+        session['pending_reset_email'] = user.email
+        session.pop('verified_reset_user_id', None)
+        session.pop('verified_reset_token', None)
+
         sent, mail_msg = send_password_reset_email(user.email, user.username, reset_code)
         if sent:
-            print(f"[+] (GELİŞTİRİCİ KONSOLU) Şifre sıfırlama e-postası gönderildi: {user.email}")
-            flash(f"6 haneli şifre sıfırlama kodu {user.email} adresinize gönderildi.", 'success')
-        elif not app.debug:
-            print(f"[*] (GELİŞTİRİCİ KONSOLU) Şifre Sıfırlama Kodu: {reset_code}")
-            flash('E-posta şu an gönderilemedi. Korumalı hesaplar için lütfen yönetici ile iletişime geçiniz.', 'warning')
-            return redirect(url_for('login'))
+            flash(f'6 haneli şifre sıfırlama kodunuz {user.email} adresine gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'success')
         else:
-            print(f"[*] (GELİŞTİRİCİ KONSOLU) Şifre Sıfırlama Kodu: {reset_code}")
-            flash(f"Şifre sıfırlama kodunuz üretildi: [ {reset_code} ]", 'info')
+            app.logger.error('Password reset email failed for %s: %s', user.email, mail_msg)
+            flash('Şifre sıfırlama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.', 'warning')
 
-        return redirect(url_for('reset_password', email=user.email))
+        return redirect(url_for('verify_reset_code', email=user.email))
 
     prefill_email = request.args.get('email', '')
     return render_template('forgot_password.html', login_id=prefill_email)
 
-@app.route('/reset-password', methods=['GET', 'POST'])
-@csrf.exempt
+@app.route('/reset-password/resend', methods=['POST'])
 @limiter.limit("15 per minute")
-def reset_password():
-    if request.method == 'POST':
-        login_id = request.form.get('email', '').strip()
-        code = request.form.get('code', '').strip().upper()
-        new_password = request.form.get('new_password', '').strip()
-        confirm_password = request.form.get('confirm_password', '').strip()
+def resend_reset_code():
+    login_id = (request.form.get('email', '') or session.get('pending_reset_email', '')).strip()
+    user = _find_user_by_login(login_id) if login_id else None
+    if not user:
+        flash('Bu e-posta veya kullanıcı adı ile kayıtlı bir hesap bulunamadı.', 'danger')
+        return redirect(url_for('forgot_password'))
+    if user.is_suspended:
+        flash(SUSPENDED_BLOCK_MSG, 'danger')
+        return redirect(url_for('login'))
 
-        if not login_id or not code or not new_password or not confirm_password:
-            flash('Lütfen tüm alanları eksiksiz doldurunuz.', 'danger')
-            return render_template('reset_password.html', email=login_id)
+    new_code = generate_verification_code()
+    user.reset_token = new_code
+    user.reset_token_expires_at = datetime.utcnow() + timedelta(minutes=15)
+    db.session.commit()
+
+    session['pending_reset_email'] = user.email
+    session.pop('verified_reset_user_id', None)
+    session.pop('verified_reset_token', None)
+
+    sent, mail_msg = send_password_reset_email(user.email, user.username, new_code)
+    if sent:
+        flash(f'Yeni 6 haneli şifre sıfırlama kodunuz {user.email} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'success')
+    else:
+        app.logger.error('Resend password reset email failed for %s: %s', user.email, mail_msg)
+        flash('Şifre sıfırlama e-postası gönderilirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyiniz.', 'warning')
+
+    return redirect(url_for('verify_reset_code', email=user.email))
+
+@app.route('/reset-password/verify', methods=['GET', 'POST'])
+@limiter.limit("30 per minute")
+def verify_reset_code():
+    email = (request.args.get('email', '') or request.form.get('email', '') or session.get('pending_reset_email', '')).strip()
+
+    if request.method == 'POST':
+        login_id = (request.form.get('email', '') or session.get('pending_reset_email', '')).strip()
+        code = request.form.get('code', '').strip().upper().replace(' ', '')
+
+        if not login_id:
+            flash('Lütfen e-posta adresinizi veya kullanıcı adınızı giriniz.', 'danger')
+            return render_template('verify_reset_code.html', email=login_id)
+
+        if not code:
+            flash('Lütfen e-postanıza gelen 6 haneli doğrulama kodunu giriniz.', 'danger')
+            return render_template('verify_reset_code.html', email=login_id)
 
         user = _find_user_by_login(login_id)
-
         if not user:
-            flash('Kullanıcı hesabı bulunamadı.', 'danger')
-            return render_template('reset_password.html', email=login_id)
+            flash('Bu e-posta veya kullanıcı adı ile kayıtlı bir hesap bulunamadı.', 'danger')
+            return render_template('verify_reset_code.html', email=login_id)
 
         if user.is_suspended:
             flash(SUSPENDED_BLOCK_MSG, 'danger')
             return redirect(url_for('login'))
 
-        # Kod kontrolü
-        if not user.reset_token or user.reset_token.strip().upper() != code:
-            flash('Girilen 6 haneli güvenlik kodu hatalı!', 'danger')
-            return render_template('reset_password.html', email=login_id)
+        if not user.reset_token or not secrets.compare_digest(user.reset_token.strip().upper(), code):
+            flash('Hatalı doğrulama kodu! Lütfen e-postanıza (veya Spam klasörünüze) gelen 6 haneli kodu kontrol ediniz.', 'danger')
+            return render_template('verify_reset_code.html', email=user.email)
 
-        # Süre kontrolü (15 dakika)
         if user.reset_token_expires_at and user.reset_token_expires_at < datetime.utcnow():
-            flash('Güvenlik kodunun 15 dakikalık süresi dolmuş. Lütfen yeni bir kod talep ediniz.', 'danger')
-            return redirect(url_for('forgot_password', email=user.email))
+            flash('Doğrulama kodunun 15 dakikalık süresi dolmuştur. Lütfen "Kodu Tekrar Gönder" butonuna basınız.', 'warning')
+            return render_template('verify_reset_code.html', email=user.email)
 
-        # Şifre eşleşme kontrolü
+        # Kod doğrulandı - Şimdi yeni şifre belirleme ekranına geçiş izni ver
+        session['pending_reset_email'] = user.email
+        session['verified_reset_user_id'] = user.id
+        session['verified_reset_token'] = user.reset_token
+        flash('✅ Doğrulama kodu onaylandı! Şimdi yeni şifrenizi belirleyebilirsiniz.', 'success')
+        return redirect(url_for('reset_password'))
+
+    return render_template('verify_reset_code.html', email=email)
+
+@app.route('/reset-password', methods=['GET', 'POST'])
+@limiter.limit("15 per minute")
+def reset_password():
+    verified_user_id = session.get('verified_reset_user_id')
+    verified_token = session.get('verified_reset_token')
+    fallback_email = (request.args.get('email', '') or session.get('pending_reset_email', '')).strip()
+
+    if not verified_user_id or not verified_token:
+        flash('Yeni şifre belirlemeden önce e-postanıza gelen 6 haneli doğrulama kodunu onaylamanız gerekmektedir.', 'warning')
+        return redirect(url_for('verify_reset_code', email=fallback_email))
+
+    user = User.query.get(verified_user_id)
+    if not user:
+        session.pop('verified_reset_user_id', None)
+        session.pop('verified_reset_token', None)
+        flash('Kullanıcı hesabı bulunamadı.', 'danger')
+        return redirect(url_for('forgot_password'))
+
+    if user.is_suspended:
+        session.pop('verified_reset_user_id', None)
+        session.pop('verified_reset_token', None)
+        flash(SUSPENDED_BLOCK_MSG, 'danger')
+        return redirect(url_for('login'))
+
+    if not user.reset_token or not secrets.compare_digest(user.reset_token.strip().upper(), verified_token.strip().upper()):
+        session.pop('verified_reset_user_id', None)
+        session.pop('verified_reset_token', None)
+        flash('Doğrulama oturumunuz geçersiz. Lütfen e-postanıza gelen kodu tekrar giriniz.', 'warning')
+        return redirect(url_for('verify_reset_code', email=user.email))
+
+    if user.reset_token_expires_at and user.reset_token_expires_at < datetime.utcnow():
+        session.pop('verified_reset_user_id', None)
+        session.pop('verified_reset_token', None)
+        flash('Doğrulama kodunun 15 dakikalık süresi dolmuş. Lütfen yeni bir kod talep ediniz.', 'warning')
+        return redirect(url_for('verify_reset_code', email=user.email))
+
+    if request.method == 'POST':
+        new_password = request.form.get('new_password', '').strip()
+        confirm_password = request.form.get('confirm_password', '').strip()
+
+        if not new_password or not confirm_password:
+            flash('Lütfen yeni şifre alanlarını eksiksiz doldurunuz.', 'danger')
+            return render_template('reset_password.html', email=user.email)
+
         if new_password != confirm_password:
             flash('Girilen yeni şifreler birbiriyle uyuşmuyor.', 'danger')
-            return render_template('reset_password.html', email=login_id)
+            return render_template('reset_password.html', email=user.email)
 
-        # Şifre karmaşıklık kuralları
         is_valid_pw, pw_msg = validate_password_complexity(new_password)
         if not is_valid_pw:
             flash(pw_msg, 'danger')
-            return render_template('reset_password.html', email=login_id)
+            return render_template('reset_password.html', email=user.email)
 
         # Şifreyi güncelle (askıya alma durumu yalnızca Root tarafından kaldırılabilir)
         user.set_password(new_password)
@@ -965,11 +1047,14 @@ def reset_password():
         user.failed_login_attempts = 0
         db.session.commit()
 
+        session.pop('pending_reset_email', None)
+        session.pop('verified_reset_user_id', None)
+        session.pop('verified_reset_token', None)
+
         flash('🎉 Şifreniz başarıyla sıfırlandı! Yeni şifrenizle giriş yapabilirsiniz.', 'success')
         return redirect(url_for('login'))
 
-    email = request.args.get('email', '')
-    return render_template('reset_password.html', email=email)
+    return render_template('reset_password.html', email=user.email)
 
 @app.route('/dashboard')
 @login_required
