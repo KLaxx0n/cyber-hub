@@ -150,6 +150,15 @@ def _require_active_user(expired_msg='Oturum süreniz dolmuş veya hesap bulunam
         return None, redirect(url_for('login'))
     if user.is_suspended:
         return None, _reject_suspended_user()
+    if not user.is_verified and not user.is_superadmin:
+        pending_email = user.email
+        session.clear()
+        session['pending_verify_email'] = pending_email
+        msg = 'Hesabınız henüz e-posta ile doğrulanmamış. Lütfen gelen doğrulama kodunu giriniz.'
+        if request.is_json or request.path.startswith('/api/'):
+            return None, (jsonify({'success': False, 'message': msg}), 403)
+        flash(msg, 'warning')
+        return None, redirect(url_for('verify', email=pending_email))
     return user, None
 
 # Helper: Login Required Decorator
@@ -426,7 +435,25 @@ def register():
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Case-insensitive email uniqueness check
-        if User.query.filter(func.lower(User.email) == email.lower()).first():
+        existing_email_user = User.query.filter(func.lower(User.email) == email.lower()).first()
+        if existing_email_user:
+            if not existing_email_user.is_verified and not existing_email_user.is_suspended:
+                session.clear()
+                session['pending_verify_email'] = existing_email_user.email
+                if (
+                    not existing_email_user.verification_code
+                    or not existing_email_user.verification_code_expires_at
+                    or datetime.utcnow() > existing_email_user.verification_code_expires_at
+                ):
+                    refreshed_code = generate_verification_code()
+                    existing_email_user.verification_code = refreshed_code
+                    existing_email_user.verification_code_expires_at = datetime.utcnow() + timedelta(minutes=15)
+                    db.session.commit()
+                    send_verification_email(existing_email_user.email, existing_email_user.username, refreshed_code)
+                    flash(f'Bu e-posta adresiyle onay bekleyen bir kayıt bulundu. Yeni 6 haneli doğrulama kodunuz {existing_email_user.email} adresine gönderildi.', 'info')
+                else:
+                    flash(f'Bu e-posta adresiyle onay bekleyen bir kayıt zaten var. Lütfen {existing_email_user.email} adresine gelen doğrulama kodunu giriniz.', 'info')
+                return redirect(url_for('verify', email=existing_email_user.email))
             flash('Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.', 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
@@ -442,13 +469,15 @@ def register():
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         is_root = (username.lower() in ['admin', 'root']) or (email.lower() == 'admin@cyberhub.local')
-        # E-posta doğrulama kapatıldı: Yeni kayıtlar doğrulanmış olarak 'unregistered' (Kayıtsız) rolünde başlar
+        verification_code = None if is_root else generate_verification_code()
+        expires_at = None if is_root else (datetime.utcnow() + timedelta(minutes=15))
+
         new_user = User(
             username=username,
             email=email,
-            is_verified=True,
-            verification_code=None,
-            verification_code_expires_at=None,
+            is_verified=True if is_root else False,
+            verification_code=verification_code,
+            verification_code_expires_at=expires_at,
             is_leader=True if is_root else False,
             is_founder=True if is_root else False,
             role='root' if is_root else 'unregistered',
@@ -470,26 +499,32 @@ def register():
             flash('Kayıt sırasında beklenmeyen bir veritabanı hatası oluştu. Lütfen tekrar deneyin.', 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
-        # Oturumu doğrudan aç ve kullanıcıyı panele yönlendir (bekleme ve kod engeli yok)
-        session.clear()
-        session['user_id'] = new_user.id
-        session['username'] = new_user.username
-        session.permanent = True
         if is_root:
+            session.clear()
+            session['user_id'] = new_user.id
+            session['username'] = new_user.username
+            session.permanent = True
             flash(f'🎉 Kaydınız başarıyla tamamlandı! Hoş geldiniz, {new_user.username}.', 'success')
-        elif _is_maintenance_active():
-            flash(f'🎉 Kaydınız başarıyla alındı, hoş geldiniz {new_user.username}! Platform bakım süreci tamamlandığında ve yönetici hesabınızı "Öğrenci" rolüne onayladığında laboratuvarlara erişebilirsiniz.', 'success')
+            return redirect(url_for('dashboard'))
+
+        # E-posta doğrulama kodunu gönder ve oturum açmadan doğrulama ekranına yönlendir
+        email_sent, email_msg = send_verification_email(email, username, verification_code)
+        session.clear()
+        session['pending_verify_email'] = email
+        if email_sent:
+            flash(f'Kayıt talebiniz alındı! Hesabınızı açmak için {email} adresine gönderilen 6 haneli doğrulama kodunu giriniz (Spam klasörünü de kontrol ediniz).', 'success')
         else:
-            flash(f'🎉 Kaydınız alındı, hoş geldiniz {new_user.username}! Hesabınız şu anda "Kayıtsız" rolündedir; yönetici tarafından "Öğrenci" rolüne onaylandığında laboratuvarlara erişebilirsiniz.', 'info')
-        return redirect(url_for('dashboard'))
+            app.logger.error('Verification email could not be sent to %s: %s', email, email_msg)
+            flash(f'Kaydınız oluşturuldu ancak doğrulama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.', 'warning')
+        return redirect(url_for('verify', email=email))
 
     return render_template('register.html', existing_user=existing_user)
 
 @app.route('/resend-verification', methods=['POST'])
 @limiter.limit("20 per minute")
 def resend_verification():
-    email = request.form.get('email', '').strip().lower()
-    user = User.query.filter_by(email=email).first()
+    email = (request.form.get('email', '') or session.get('pending_verify_email', '')).strip().lower()
+    user = User.query.filter(func.lower(User.email) == email).first() if email else None
     if not user:
         flash('Kullanıcı bulunamadı.', 'danger')
         return redirect(url_for('register'))
@@ -505,23 +540,24 @@ def resend_verification():
     user.verification_code_expires_at = datetime.utcnow() + timedelta(minutes=15)
     db.session.commit()
 
-    email_sent, email_msg = send_verification_email(email, user.username, new_code)
-    session['pending_verify_email'] = email
+    email_sent, email_msg = send_verification_email(user.email, user.username, new_code)
+    session['pending_verify_email'] = user.email
     if email_sent:
-        flash(f'Yeni doğrulama kodunuz {email} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'success')
+        flash(f'Yeni doğrulama kodunuz {user.email} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'success')
     else:
-        flash(f'Yeni doğrulama kodunuz oluşturuldu. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'info')
+        app.logger.error('Resend verification email failed for %s: %s', user.email, email_msg)
+        flash('Doğrulama e-postası gönderilirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyiniz.', 'warning')
 
-    return redirect(url_for('verify', email=email))
+    return redirect(url_for('verify', email=user.email))
 
 @app.route('/verify', methods=['GET', 'POST'])
 @limiter.limit("30 per minute")
 def verify():
-    email = request.args.get('email', '') or request.form.get('email', '') or session.get('pending_verify_email', '')
+    email = (request.args.get('email', '') or request.form.get('email', '') or session.get('pending_verify_email', '')).strip().lower()
 
     if request.method == 'POST':
-        email = request.form.get('email', '').strip().lower()
-        code = request.form.get('code', '').strip().upper()
+        email = (request.form.get('email', '') or session.get('pending_verify_email', '')).strip().lower()
+        code = request.form.get('code', '').strip().upper().replace(' ', '')
 
         if not email:
             flash('Lütfen e-posta adresinizi giriniz.', 'danger')
@@ -531,7 +567,7 @@ def verify():
             flash('Lütfen 6 haneli doğrulama kodunu giriniz.', 'danger')
             return render_template('verify.html', email=email)
 
-        user = User.query.filter_by(email=email).first()
+        user = User.query.filter(func.lower(User.email) == email).first()
         if not user:
             flash('Bu e-posta adresiyle kayıtlı bir hesap bulunamadı.', 'danger')
             return render_template('verify.html', email=email)
@@ -558,14 +594,20 @@ def verify():
             user.verification_code_expires_at = None
             user.failed_login_attempts = 0
             db.session.commit()
-            
+
             # Doğrulama başarılı - Oturumu güvenle aç ve kullanıcıyı panele al
-            session.pop('pending_verify_email', None)
             session.clear()
             session.permanent = True
             session['user_id'] = user.id
             session['username'] = user.username
-            flash(f'Tebrikler Ajan {user.username}! E-posta doğrulamanız başarıyla tamamlandı ve hesabınız aktifleştirildi.', 'success')
+            if user.is_superadmin:
+                flash(f'🎉 E-posta doğrulamanız tamamlandı! Hoş geldiniz, {user.username}.', 'success')
+            elif _is_maintenance_active():
+                flash(f'🎉 E-posta doğrulamanız tamamlandı ve hesabınız açıldı, hoş geldiniz {user.username}! Platform bakım süreci tamamlandığında ve yönetici hesabınızı "Öğrenci" rolüne onayladığında laboratuvarlara erişebilirsiniz.', 'success')
+            elif user.is_unregistered:
+                flash(f'🎉 E-posta doğrulamanız tamamlandı ve hesabınız açıldı, hoş geldiniz {user.username}! Hesabınız şu anda "Kayıtsız" rolündedir; yönetici tarafından "Öğrenci" rolüne onaylandığında laboratuvarlara erişebilirsiniz.', 'success')
+            else:
+                flash(f'🎉 Tebrikler Ajan {user.username}! E-posta doğrulamanız başarıyla tamamlandı ve hesabınız aktifleştirildi.', 'success')
             return redirect(url_for('dashboard'))
         else:
             flash('Hatalı doğrulama kodu! Lütfen e-postanıza (veya Spam klasörünüze) gelen 6 haneli kodu kontrol ediniz.', 'danger')
@@ -623,10 +665,23 @@ def login():
             user.failed_login_attempts = 0
             db.session.commit()
 
-        # E-posta doğrulama kaldırıldı: Hesap doğrulanmamışsa bile otomatik onayla
-        if not user.is_verified:
-            user.is_verified = True
-            db.session.commit()
+        # E-posta doğrulama kontrolü: Doğrulanmamış hesaplar doğrulama kodu girmeden giriş yapamaz
+        if not user.is_verified and not user.is_superadmin:
+            if (
+                not user.verification_code
+                or not user.verification_code_expires_at
+                or datetime.utcnow() > user.verification_code_expires_at
+            ):
+                new_code = generate_verification_code()
+                user.verification_code = new_code
+                user.verification_code_expires_at = datetime.utcnow() + timedelta(minutes=15)
+                db.session.commit()
+                send_verification_email(user.email, user.username, new_code)
+                flash(f'Hesabınız henüz doğrulanmamıştır. Yeni 6 haneli doğrulama kodunuz {user.email} adresine gönderildi. Lütfen kodu girerek hesabınızı açınız.', 'warning')
+            else:
+                flash('Hesabınız henüz onaylanmamıştır. Lütfen e-postanıza gönderilen 6 haneli doğrulama kodunu girerek hesabınızı aktifleştirin.', 'warning')
+            session['pending_verify_email'] = user.email
+            return redirect(url_for('verify', email=user.email))
 
         # Root (Süper Yönetici) kullanıcıların rol ve yetkilerini garantiye al
         if (user.username and user.username.lower() in ['admin', 'root']) or (user.email and user.email.lower() == 'admin@cyberhub.local'):
