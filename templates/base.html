@@ -46,10 +46,12 @@
     {% set show_maintenance = maintenance_active and not is_root and not is_auth_route %}
 
     <!-- Interactive Cyber Network Background -->
+    {% block background_layer %}
     <div id="bg-container">
         <canvas id="cyber-bg-canvas"></canvas>
     </div>
     <div class="cyber-overlay"></div>
+    {% endblock %}
 
     {% if show_maintenance %}
     <div style="filter: blur(8px); -webkit-filter: blur(8px); pointer-events: none; user-select: none; -webkit-user-select: none; width: 100%;">
@@ -333,7 +335,9 @@
 
     <!-- Main JS & Cyber Network JS -->
     <script src="{{ url_for('static', filename='js/main.js') }}?v=register_fix_v4"></script>
+    {% block background_script %}
     <script src="{{ url_for('static', filename='js/cyber_bg.js') }}?v=glass_fixed_v1"></script>
+    {% endblock %}
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const toggleBtn = document.getElementById('mobile-nav-toggle');

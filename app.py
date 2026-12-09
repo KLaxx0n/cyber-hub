@@ -107,8 +107,16 @@ def ensure_permanent_session():
 
 @app.errorhandler(CSRFError)
 def handle_csrf_error(e):
-    if request.is_json or request.path.startswith('/api/'):
-        return jsonify({'success': False, 'message': 'Güvenlik oturumu yenilendi. Lütfen sayfayı yenileyip tekrar deneyin.'}), 400
+    if (
+        request.is_json
+        or request.path.startswith('/api/')
+        or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    ):
+        return jsonify({
+            'success': False,
+            'message': 'Güvenlik oturumu yenilendi. Lütfen sayfayı yenileyip tekrar deneyin.',
+            'reload': True
+        }), 400
     flash('Güvenlik oturumu yenilendi. Lütfen formu tekrar gönderin.', 'warning')
     if request.method == 'POST' and request.path in ('/register', '/login', '/geri-bildirim', '/verify', '/forgot-password', '/reset-password', '/reset-password/verify'):
         return redirect(request.path)
@@ -394,6 +402,11 @@ def feedback_page():
 @app.route('/register', methods=['GET', 'POST'])
 @limiter.limit("60 per minute", methods=["POST"])
 def register():
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+
     existing_user = None
     if 'user_id' in session:
         user = User.query.get(session['user_id'])
@@ -411,27 +424,43 @@ def register():
         confirm_password = request.form.get('confirm_password', '').strip()
 
         if not username or not email or not password:
-            flash('Lütfen tüm zorunlu alanları doldurun.', 'danger')
+            msg = 'Lütfen tüm zorunlu alanları doldurun.'
+            if wants_json:
+                missing_field = 'username' if not username else ('email' if not email else 'password')
+                return jsonify({'success': False, 'field': missing_field, 'message': msg}), 400
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Validate username format & length
         if len(username) < 3 or len(username) > 64 or not re.match(r'^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ\.\-]+$', username):
-            flash('Kullanıcı adı 3-64 karakter uzunluğunda olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.', 'danger')
+            msg = 'Kullanıcı adı 3-64 karakter uzunluğunda olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'username', 'message': msg}), 400
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Check reserved usernames
         if username.lower() in RESERVED_USERNAMES:
-            flash('Bu kullanıcı adı sistem tarafından ayrılmıştır. Lütfen farklı bir kullanıcı adı seçiniz.', 'danger')
+            msg = 'Bu kullanıcı adı sistem tarafından ayrılmıştır. Lütfen farklı bir kullanıcı adı seçiniz.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'username', 'message': msg}), 400
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Validate email format & length
         if len(email) > 120 or '..' in email or not re.match(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$', email):
-            flash('Geçerli bir e-posta adresi giriniz.', 'danger')
+            msg = 'Geçerli bir e-posta adresi giriniz.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'email', 'message': msg}), 400
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Case-insensitive username uniqueness check
         if User.query.filter(func.lower(User.username) == username.lower()).first():
-            flash('Bu kullanıcı adı zaten kullanılmaktadır.', 'danger')
+            msg = 'Bu kullanıcı adı zaten kullanılmaktadır.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'username', 'message': msg}), 409
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Case-insensitive email uniqueness check
@@ -453,18 +482,35 @@ def register():
                     flash(f'Bu e-posta adresiyle onay bekleyen bir kayıt bulundu. Yeni 6 haneli doğrulama kodunuz {existing_email_user.email} adresine gönderildi.', 'info')
                 else:
                     flash(f'Bu e-posta adresiyle onay bekleyen bir kayıt zaten var. Lütfen {existing_email_user.email} adresine gelen doğrulama kodunu giriniz.', 'info')
-                return redirect(url_for('verify', email=existing_email_user.email))
-            flash('Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.', 'danger')
+                verify_url = url_for('verify', email=existing_email_user.email)
+                if wants_json:
+                    return jsonify({
+                        'success': True,
+                        'status': 'verify',
+                        'username': existing_email_user.username,
+                        'redirect_url': verify_url,
+                        'message': 'Onay bekleyen kayıt bulundu. Doğrulama ekranına yönlendiriliyorsunuz...'
+                    })
+                return redirect(verify_url)
+            msg = 'Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'email', 'message': msg}), 409
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Check password match
         if password != confirm_password:
-            flash('Girilen şifreler birbiriyle uyuşmuyor.', 'danger')
+            msg = 'Girilen şifreler birbiriyle uyuşmuyor.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'confirm_password', 'message': msg}), 400
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         # Validate password complexity (Regex harf + rakam)
         is_valid_pw, pw_msg = validate_password_complexity(password)
         if not is_valid_pw:
+            if wants_json:
+                return jsonify({'success': False, 'field': 'password', 'message': pw_msg}), 400
             flash(pw_msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
@@ -491,12 +537,18 @@ def register():
             db.session.commit()
         except IntegrityError:
             db.session.rollback()
-            flash('Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.', 'danger')
+            msg = 'Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'form', 'message': msg}), 409
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
         except Exception:
             db.session.rollback()
             app.logger.exception('Registration failed')
-            flash('Kayıt sırasında beklenmeyen bir veritabanı hatası oluştu. Lütfen tekrar deneyin.', 'danger')
+            msg = 'Kayıt sırasında beklenmeyen bir veritabanı hatası oluştu. Lütfen tekrar deneyin.'
+            if wants_json:
+                return jsonify({'success': False, 'field': 'form', 'message': msg}), 500
+            flash(msg, 'danger')
             return render_template('register.html', username=raw_username, email=email, existing_user=existing_user)
 
         if is_root:
@@ -505,7 +557,16 @@ def register():
             session['username'] = new_user.username
             session.permanent = True
             flash(f'🎉 Kaydınız başarıyla tamamlandı! Hoş geldiniz, {new_user.username}.', 'success')
-            return redirect(url_for('dashboard'))
+            dash_url = url_for('dashboard')
+            if wants_json:
+                return jsonify({
+                    'success': True,
+                    'status': 'authenticated',
+                    'username': new_user.username,
+                    'redirect_url': dash_url,
+                    'message': f'Hoş geldin, Ajan {new_user.username}! Panele yönlendiriliyorsunuz...'
+                })
+            return redirect(dash_url)
 
         # E-posta doğrulama kodunu gönder ve oturum açmadan doğrulama ekranına yönlendir
         email_sent, email_msg = send_verification_email(email, username, verification_code)
@@ -516,7 +577,16 @@ def register():
         else:
             app.logger.error('Verification email could not be sent to %s: %s', email, email_msg)
             flash(f'Kaydınız oluşturuldu ancak doğrulama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.', 'warning')
-        return redirect(url_for('verify', email=email))
+        verify_url = url_for('verify', email=email)
+        if wants_json:
+            return jsonify({
+                'success': True,
+                'status': 'verify',
+                'username': new_user.username,
+                'redirect_url': verify_url,
+                'message': 'Kaydınız oluşturuldu! E-posta doğrulama ekranına yönlendiriliyorsunuz...'
+            })
+        return redirect(verify_url)
 
     return render_template('register.html', existing_user=existing_user)
 
@@ -618,10 +688,22 @@ def verify():
 @app.route('/login', methods=['GET', 'POST'])
 @limiter.limit("30 per minute")
 def login():
+    wants_json = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
+
     if 'user_id' in session:
         user = User.query.get(session['user_id'])
         if user and not user.is_suspended:
             if user.is_superadmin or not _is_maintenance_active():
+                if wants_json and request.method == 'POST':
+                    return jsonify({
+                        'success': True,
+                        'status': 'authenticated',
+                        'username': user.username,
+                        'redirect_url': url_for('dashboard')
+                    })
                 return redirect(url_for('dashboard'))
         else:
             session.clear()
@@ -631,17 +713,37 @@ def login():
         password = request.form.get('password', '').strip()
 
         if not login_id or not password:
-            flash('Lütfen kullanıcı adı/e-posta ve şifrenizi girin.', 'danger')
+            msg = 'Lütfen kullanıcı adı/e-posta ve şifrenizi girin.'
+            if wants_json:
+                return jsonify({
+                    'success': False,
+                    'field': 'login_id' if not login_id else 'password',
+                    'message': msg
+                }), 400
+            flash(msg, 'danger')
             return render_template('login.html', login_id=login_id)
 
         user = _find_user_by_login(login_id, allow_email_prefix=True)
 
         if not user:
-            flash('Bu kullanıcı adı veya e-posta ile kayıtlı bir hesap bulunamadı.', 'danger')
+            msg = 'Bu kullanıcı adı veya e-posta ile kayıtlı bir hesap bulunamadı.'
+            if wants_json:
+                return jsonify({
+                    'success': False,
+                    'field': 'login_id',
+                    'message': msg
+                }), 401
+            flash(msg, 'danger')
             return render_template('login.html', login_id=login_id)
 
         # 1. HESAP ASKI VE GÜVENLİK KONTROLÜ (Askıya alınmış hesap Root askıyı kaldırana kadar giriş yapamaz)
         if user.is_suspended:
+            if wants_json:
+                return jsonify({
+                    'success': False,
+                    'field': 'form',
+                    'message': SUSPENDED_BLOCK_MSG
+                }), 403
             flash(SUSPENDED_BLOCK_MSG, 'danger')
             return render_template('login.html', login_id=login_id)
 
@@ -653,11 +755,18 @@ def login():
                 user.reset_token = None
                 user.reset_token_expires_at = None
                 db.session.commit()
-                flash('🚨 Şifrenizi 3 kez üst üste hatalı girdiniz! Hesabınız güvenlik için askıya alındı ve giriş kapatıldı. Askıyı yalnızca Root (Süper Yönetici) kaldırabilir.', 'danger')
+                err_msg = '🚨 Şifrenizi 3 kez üst üste hatalı girdiniz! Hesabınız güvenlik için askıya alındı ve giriş kapatıldı. Askıyı yalnızca Root (Süper Yönetici) kaldırabilir.'
             else:
                 remaining = 3 - user.failed_login_attempts
                 db.session.commit()
-                flash(f'Girdiğiniz şifre hatalı! Kalan giriş hakkınız: {remaining}.', 'danger')
+                err_msg = f'Girdiğiniz şifre hatalı! Kalan giriş hakkınız: {remaining}.'
+            if wants_json:
+                return jsonify({
+                    'success': False,
+                    'field': 'password',
+                    'message': err_msg
+                }), 401
+            flash(err_msg, 'danger')
             return render_template('login.html', login_id=login_id)
 
         # 3. BAŞARILI GİRİŞ - Hatalı deneme sayacını sıfırla (yalnızca askıda olmayan hesaplar buraya ulaşır)
@@ -681,7 +790,16 @@ def login():
             else:
                 flash('Hesabınız henüz onaylanmamıştır. Lütfen e-postanıza gönderilen 6 haneli doğrulama kodunu girerek hesabınızı aktifleştirin.', 'warning')
             session['pending_verify_email'] = user.email
-            return redirect(url_for('verify', email=user.email))
+            verify_url = url_for('verify', email=user.email)
+            if wants_json:
+                return jsonify({
+                    'success': True,
+                    'status': 'verify',
+                    'username': user.username,
+                    'redirect_url': verify_url,
+                    'message': 'E-posta doğrulama ekranına yönlendiriliyorsunuz...'
+                })
+            return redirect(verify_url)
 
         # Root (Süper Yönetici) kullanıcıların rol ve yetkilerini garantiye al
         if (user.username and user.username.lower() in ['admin', 'root']) or (user.email and user.email.lower() == 'admin@cyberhub.local'):
@@ -697,7 +815,16 @@ def login():
             session.clear()
             session['pending_2fa_user_id'] = user.id
             flash('İki Adımlı Doğrulama (2FA) aktif. Lütfen Google Authenticator uygulamanızdaki 6 haneli kodu giriniz.', 'info')
-            return redirect(url_for('login_2fa'))
+            twofa_url = url_for('login_2fa')
+            if wants_json:
+                return jsonify({
+                    'success': True,
+                    'status': '2fa',
+                    'username': user.username,
+                    'redirect_url': twofa_url,
+                    'message': 'İki adımlı doğrulama ekranına yönlendiriliyorsunuz...'
+                })
+            return redirect(twofa_url)
 
         # Login success - Oturum fiksasyonu koruması ve Kalıcı Oturum
         session.clear()
@@ -708,9 +835,16 @@ def login():
         
         # Açık Yönlendirme (Open Redirect) Koruması
         next_url = request.args.get('next')
-        if next_url and is_safe_url(next_url):
-            return redirect(next_url)
-        return redirect(url_for('dashboard'))
+        target_url = next_url if (next_url and is_safe_url(next_url)) else url_for('dashboard')
+        if wants_json:
+            return jsonify({
+                'success': True,
+                'status': 'authenticated',
+                'username': user.username,
+                'redirect_url': target_url,
+                'message': f'Hoş geldin, Ajan {user.username}! Sisteme güvenli bağlantı kuruldu.'
+            })
+        return redirect(target_url)
 
     return render_template('login.html')
 

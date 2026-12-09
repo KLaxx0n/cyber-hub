@@ -2,19 +2,51 @@
 
 {% block title %}Kayıt Ol - NÖHÜ Siber Güvenlik Platformu{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aurora_login.css') }}?v=aurora_v2">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+{% endblock %}
+
+{% block background_layer %}
+<canvas id="aurora-bg-canvas" aria-hidden="true"></canvas>
+<canvas id="aurora-fx-canvas" aria-hidden="true"></canvas>
+<div id="aurora-vig" aria-hidden="true"></div>
+{% endblock %}
+
 {% block content %}
-<div class="max-w-md mx-auto px-4 py-12">
-    <div class="cyber-card p-8 border border-slate-800/80 shadow-xl">
-        <div class="text-center mb-6">
-            <div class="w-16 h-16 flex items-center justify-center mx-auto mb-3">
-                <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo" class="w-16 h-16 object-contain drop-shadow-[0_0_12px_rgba(34,211,238,0.4)]">
+<div class="aurora-stage">
+    <section id="aurora-card" class="aurora-card aurora-card--wide" aria-labelledby="aurora-card-title">
+        <button
+            id="aurora-sound-toggle"
+            class="aurora-sound-btn"
+            type="button"
+            aria-label="Ses efektlerini aç/kapat"
+            aria-pressed="true"
+            title="Ses efektlerini aç/kapat"
+        >
+            <svg class="icon-sound-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg class="icon-sound-off" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+        </button>
+
+        <div class="aurora-card-header">
+            <div class="aurora-logo-wrap">
+                <img src="{{ url_for('static', filename='img/logo.png') }}" alt="NÖHÜ Siber Güvenlik Logo" class="aurora-logo-img">
             </div>
-            <h2 class="text-xl font-bold text-white">Öğrenci Kaydı</h2>
-            <p class="text-xs text-slate-400 mt-1">Laboratuvar ortamına katılmak için bilgilerinizi giriniz.</p>
+            <h2 id="aurora-card-title" class="aurora-card-title">Öğrenci Kaydı</h2>
+            <p class="aurora-card-subtitle">Laboratuvar ortamına katılmak için bilgilerinizi giriniz.</p>
         </div>
 
         {% if existing_user %}
-        <div class="mb-4 p-3 rounded-lg bg-blue-950/60 border border-blue-500/40 text-blue-200 text-xs flex items-start gap-2">
+        <div class="aurora-existing-banner">
             <i class="fa-solid fa-circle-info mt-0.5 shrink-0 text-blue-400"></i>
             <div class="space-y-1.5">
                 <p>
@@ -30,51 +62,96 @@
         </div>
         {% endif %}
 
-        <!-- Client-Side Form Validation Alert -->
-        <div id="client_form_error" class="hidden mb-4 p-3 rounded-lg bg-red-950/70 border border-red-500/60 text-red-200 text-xs flex items-start gap-2">
-            <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-red-400"></i>
-            <span id="client_form_error_text"></span>
+        <div id="aurora-form-alert" class="aurora-form-alert" role="alert" aria-live="polite">
+            <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0"></i>
+            <span id="aurora-form-alert-text"></span>
         </div>
 
-        <form action="{{ url_for('register') }}" method="POST" id="register_form" class="space-y-4">
+        <form id="aurora-register-form" data-aurora-mode="register" action="{{ url_for('register') }}" method="POST" class="aurora-form" novalidate>
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Kullanıcı Adı</label>
-                <div class="relative">
-                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
-                        <i class="fa-solid fa-user text-xs"></i>
+
+            <div class="aurora-field-group">
+                <label for="reg_username" class="aurora-label">Kullanıcı Adı</label>
+                <div class="aurora-input-wrap">
+                    <span class="aurora-input-icon" aria-hidden="true">
+                        <i class="fa-solid fa-user"></i>
                     </span>
-                    <input type="text" id="reg_username" name="username" value="{{ username or '' }}" required placeholder="ornek_ogrenci" maxlength="64"
-                        class="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 transition-colors">
+                    <input
+                        id="reg_username"
+                        type="text"
+                        name="username"
+                        value="{{ username or '' }}"
+                        required
+                        autocomplete="username"
+                        placeholder="ornek_ogrenci"
+                        maxlength="64"
+                        spellcheck="false"
+                        class="aurora-input"
+                    >
                 </div>
-                <p class="text-[11px] text-slate-500 mt-1">Harf, rakam, alt çizgi (_), nokta (.) ve tire (-) içerebilir (3-64 karakter; boşluklar otomatik _ olur).</p>
+                <p class="aurora-hint">Harf, rakam, alt çizgi (_), nokta (.) ve tire (-) içerebilir (3-64 karakter; boşluklar otomatik _ olur).</p>
+                <p id="username-err" class="aurora-field-err" role="alert" aria-live="polite"></p>
             </div>
 
-            <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">E-Posta Adresi</label>
-                <div class="relative">
-                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
-                        <i class="fa-solid fa-envelope text-xs"></i>
+            <div class="aurora-field-group">
+                <label for="reg_email" class="aurora-label">E-Posta Adresi</label>
+                <div class="aurora-input-wrap">
+                    <span class="aurora-input-icon" aria-hidden="true">
+                        <i class="fa-solid fa-envelope"></i>
                     </span>
-                    <input type="email" name="email" value="{{ email or '' }}" required placeholder="ogrenci@ohu.edu.tr" 
-                        class="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 transition-colors">
+                    <input
+                        id="reg_email"
+                        type="email"
+                        name="email"
+                        value="{{ email or '' }}"
+                        required
+                        autocomplete="email"
+                        placeholder="ogrenci@ohu.edu.tr"
+                        spellcheck="false"
+                        class="aurora-input"
+                    >
                 </div>
-                <p class="text-[11px] text-slate-500 mt-1">Kayıt onayı için bu e-posta adresine 6 haneli doğrulama kodu gönderilecektir.</p>
+                <p class="aurora-hint">Kayıt onayı için bu e-posta adresine 6 haneli doğrulama kodu gönderilecektir.</p>
+                <p id="email-err" class="aurora-field-err" role="alert" aria-live="polite"></p>
             </div>
 
-            <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Şifre</label>
-                <div class="relative">
-                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
-                        <i class="fa-solid fa-lock text-xs"></i>
+            <div class="aurora-field-group">
+                <label for="reg_password" class="aurora-label">Şifre</label>
+                <div class="aurora-input-wrap">
+                    <span class="aurora-input-icon" aria-hidden="true">
+                        <i class="fa-solid fa-lock"></i>
                     </span>
-                    <input type="password" id="reg_password" name="password" required placeholder="••••••••" 
-                        class="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 transition-colors">
+                    <input
+                        id="reg_password"
+                        type="password"
+                        name="password"
+                        required
+                        autocomplete="new-password"
+                        placeholder="••••••••"
+                        class="aurora-input aurora-input--pass"
+                    >
+                    <button
+                        class="aurora-eye-btn"
+                        type="button"
+                        data-toggle-target="reg_password"
+                        aria-label="Şifreyi göster"
+                        aria-pressed="false"
+                    >
+                        <svg class="eye-open" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <svg class="eye-closed" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                    </button>
                 </div>
-                
-                <!-- Regex Password Rules -->
-                <div class="mt-2.5 p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1.5 font-mono">
-                    <div class="text-[11px] text-slate-400 font-medium mb-1">Şifre Güvenlik Kriterleri:</div>
+                <p id="password-err" class="aurora-field-err" role="alert" aria-live="polite"></p>
+
+                <div class="aurora-rules-box font-mono">
+                    <div class="text-[11px] text-slate-400 font-medium mb-0.5">Şifre Güvenlik Kriterleri:</div>
                     <div id="rule_length" class="text-slate-500 flex items-center">
                         <i class="fa-regular fa-circle mr-2 text-[10px]"></i> En az 6 karakter
                     </div>
@@ -87,29 +164,69 @@
                 </div>
             </div>
 
-            <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Şifre Tekrar</label>
-                <div class="relative">
-                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
-                        <i class="fa-solid fa-check-double text-xs"></i>
+            <div class="aurora-field-group">
+                <label for="reg_confirm_password" class="aurora-label">Şifre Tekrar</label>
+                <div class="aurora-input-wrap">
+                    <span class="aurora-input-icon" aria-hidden="true">
+                        <i class="fa-solid fa-check-double"></i>
                     </span>
-                    <input type="password" id="reg_confirm_password" name="confirm_password" required placeholder="••••••••" 
-                        class="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 transition-colors">
+                    <input
+                        id="reg_confirm_password"
+                        type="password"
+                        name="confirm_password"
+                        required
+                        autocomplete="new-password"
+                        placeholder="••••••••"
+                        class="aurora-input aurora-input--pass"
+                    >
+                    <button
+                        class="aurora-eye-btn"
+                        type="button"
+                        data-toggle-target="reg_confirm_password"
+                        aria-label="Şifreyi göster"
+                        aria-pressed="false"
+                    >
+                        <svg class="eye-open" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                            <circle cx="12" cy="12" r="3"></circle>
+                        </svg>
+                        <svg class="eye-closed" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                            <line x1="1" y1="1" x2="23" y2="23"></line>
+                        </svg>
+                    </button>
                 </div>
-                <div id="rule_match" class="text-slate-500 flex items-center text-xs mt-1.5 font-mono hidden">
+                <div id="rule_match" class="text-slate-500 flex items-center text-xs mt-1 font-mono hidden">
                     <i class="fa-regular fa-circle mr-2 text-[10px]"></i> <span id="rule_match_text">Şifreler eşleşiyor</span>
                 </div>
+                <p id="confirm-err" class="aurora-field-err" role="alert" aria-live="polite"></p>
             </div>
 
-            <button type="submit" id="register_btn" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm shadow-sm transition-colors cursor-pointer">
-                Kayıt Ol
+            <button id="aurora-submit-btn" type="submit" class="aurora-submit-btn">
+                <span id="aurora-submit-label">Kayıt Ol</span>
             </button>
         </form>
 
-        <div class="text-center mt-6 pt-4 border-t border-slate-800 text-xs text-slate-400">
-            Zaten hesabınız var mı? 
-            <a href="{{ url_for('login') }}" class="text-blue-400 hover:text-blue-300 font-medium ml-1">Giriş Yap</a>
+        <div class="aurora-card-footer">
+            Zaten hesabınız var mı?
+            <a href="{{ url_for('login') }}" class="aurora-register-link">Giriş Yap</a>
         </div>
-    </div>
+    </section>
+
+    <section id="aurora-welcome" class="aurora-welcome" aria-hidden="true">
+        <div class="aurora-status-pill font-mono">
+            <span class="aurora-status-dot" aria-hidden="true"></span>
+            <span id="aurora-status-text">NÖHÜ SİBER LAB &bull; KAYIT OLUŞTURULDU</span>
+        </div>
+        <h1 id="aurora-welcome-title" class="aurora-welcome-title">Hoş geldin, Ajan</h1>
+        <p id="aurora-welcome-sub" class="aurora-welcome-sub">E-posta doğrulama ekranına yönlendiriliyorsunuz...</p>
+    </section>
 </div>
+{% endblock %}
+
+{% block background_script %}{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/aurora_login.js') }}?v=aurora_v3" defer></script>
 {% endblock %}
