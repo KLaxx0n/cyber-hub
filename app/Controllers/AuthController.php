@@ -78,7 +78,37 @@ final class AuthController
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
-            if (UserModel::findByEmail($pdo, $email)) {
+            $existingEmailUser = UserModel::findByEmail($pdo, $email);
+            if ($existingEmailUser) {
+                if (empty($existingEmailUser['is_verified']) && empty($existingEmailUser['is_suspended'])) {
+                    $pendingEmail = (string)$existingEmailUser['email'];
+                    $exp = parse_utc_datetime($existingEmailUser['verification_code_expires_at'] ?? null);
+                    $storedCode = trim((string)($existingEmailUser['verification_code'] ?? ''));
+                    if ($storedCode === '' || !$exp || utc_now() > $exp) {
+                        $newCode = generate_verification_code();
+                        $newExp = utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+                        $pdo->prepare('UPDATE users SET verification_code = ?, verification_code_expires_at = ? WHERE id = ?')
+                            ->execute([$newCode, $newExp, $existingEmailUser['id']]);
+                        MailService::sendVerificationEmail($config, $pendingEmail, (string)$existingEmailUser['username'], $newCode);
+                        $infoMsg = "Bu e-posta adresiyle onay bekleyen bir kayıt bulundu. Yeni 6 haneli doğrulama kodunuz {$pendingEmail} adresine gönderildi.";
+                    } else {
+                        $infoMsg = "Bu e-posta adresiyle onay bekleyen bir kayıt zaten var. Lütfen {$pendingEmail} adresine gelen doğrulama kodunu giriniz.";
+                    }
+                    Security::resetSessionPreservingFlashes(['pending_verify_email' => $pendingEmail]);
+                    flash($infoMsg, 'info');
+                    $verifyUrl = url_for('verify', ['email' => $pendingEmail]);
+                    if ($wantsJson) {
+                        json_response([
+                            'success' => true,
+                            'status' => 'verify',
+                            'username' => (string)$existingEmailUser['username'],
+                            'redirect_url' => $verifyUrl,
+                            'message' => $infoMsg,
+                        ], 200);
+                    }
+                    redirect_to($verifyUrl);
+                }
+
                 $msg = 'Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.';
                 if ($wantsJson) {
                     json_response(['success' => false, 'field' => 'email', 'message' => $msg], 409);
@@ -106,15 +136,21 @@ final class AuthController
             }
 
             $isRoot = in_array(strtolower($username), ['sefa_gumus', 'sefagumus', 'sefa'], true) || ($email === 'gsefa5683@gmail.com');
+            $verificationCode = $isRoot ? null : generate_verification_code();
+            $verificationExpiresAt = $isRoot ? null : utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+
             try {
                 $stmt = $pdo->prepare('
                     INSERT INTO users (username, email, password_hash, is_verified, verification_code, verification_code_expires_at, is_leader, is_founder, role, score, is_suspended, failed_login_attempts, assigned_team, created_at)
-                    VALUES (?, ?, ?, 1, NULL, NULL, ?, ?, ?, 0, 0, 0, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?, ?)
                 ');
                 $stmt->execute([
                     $username,
                     $email,
                     UserModel::hashPassword($password),
+                    $isRoot ? 1 : 0,
+                    $verificationCode,
+                    $verificationExpiresAt,
                     $isRoot ? 1 : 0,
                     $isRoot ? 1 : 0,
                     $isRoot ? 'root' : 'unregistered',
@@ -158,23 +194,46 @@ final class AuthController
                 redirect_to($loginUrl);
             }
 
-            Security::resetSessionPreservingFlashes(['user_id' => $newId, 'username' => (string)$createdUser['username']]);
             if ($isRoot) {
+                Security::resetSessionPreservingFlashes(['user_id' => $newId, 'username' => (string)$createdUser['username']]);
                 flash("🎉 Kaydınız başarıyla tamamlandı! Hoş geldiniz, {$createdUser['username']}.", 'success');
-            } else {
-                flash("🎉 Kaydınız alındı, hoş geldiniz {$createdUser['username']}! Hesabınız şu anda \"Kayıtsız\" rolündedir; yönetici tarafından \"Öğrenci\" rolüne onaylandığında laboratuvarlara erişebilirsiniz.", 'info');
+                $dashUrl = url_for('dashboard');
+                if ($wantsJson) {
+                    json_response([
+                        'success' => true,
+                        'status' => 'authenticated',
+                        'username' => (string)$createdUser['username'],
+                        'redirect_url' => $dashUrl,
+                        'message' => 'Kaydınız oluşturuldu! Panele yönlendiriliyorsunuz...',
+                    ], 200);
+                }
+                redirect_to($dashUrl);
             }
-            $dashUrl = url_for('dashboard');
+
+            // E-posta doğrulama kodunu gönder ve oturum açmadan doğrulama ekranına yönlendir
+            [$sent, $mailMsg] = MailService::sendVerificationEmail($config, $email, (string)$createdUser['username'], (string)$verificationCode);
+            Security::resetSessionPreservingFlashes(['pending_verify_email' => $email]);
+            if ($sent) {
+                $flashMsg = "Kayıt talebiniz alındı! Hesabınızı açmak için {$email} adresine gönderilen 6 haneli doğrulama kodunu giriniz (Spam klasörünü de kontrol ediniz).";
+                flash($flashMsg, 'success');
+            } else {
+                error_log("[CyberHub Mail] Verification email failed for {$email}: {$mailMsg}");
+                $flashMsg = 'Kaydınız oluşturuldu ancak doğrulama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.';
+                flash($flashMsg, 'warning');
+            }
+            $verifyUrl = url_for('verify', ['email' => $email]);
             if ($wantsJson) {
                 json_response([
                     'success' => true,
-                    'status' => 'authenticated',
+                    'status' => 'verify',
                     'username' => (string)$createdUser['username'],
-                    'redirect_url' => $dashUrl,
-                    'message' => 'Kaydınız oluşturuldu! Panele yönlendiriliyorsunuz...',
+                    'redirect_url' => $verifyUrl,
+                    'message' => $sent
+                        ? 'Doğrulama kodu e-posta adresinize gönderildi. Doğrulama ekranına yönlendiriliyorsunuz...'
+                        : 'Doğrulama ekranına yönlendiriliyorsunuz...',
                 ], 200);
             }
-            redirect_to($dashUrl);
+            redirect_to($verifyUrl);
         }
 
         render_view('register', ['existing_user' => $existingUser, 'current_user' => $existingUser]);
@@ -185,7 +244,7 @@ final class AuthController
         RateLimiter::enforce($config['base_dir'], 'resend_verification', 20, 60, '/resend-verification');
         Security::verifyCsrfOrRedirect();
 
-        $email = strtolower(trim((string)($_POST['email'] ?? '')));
+        $email = strtolower(trim((string)($_POST['email'] ?? ($_SESSION['pending_verify_email'] ?? ''))));
         $user = $email !== '' ? UserModel::findByEmail($pdo, $email) : null;
         if (!$user) {
             flash('Kullanıcı bulunamadı.', 'danger');
@@ -205,14 +264,15 @@ final class AuthController
         $pdo->prepare('UPDATE users SET verification_code = ?, verification_code_expires_at = ? WHERE id = ?')
             ->execute([$newCode, $exp, $user['id']]);
 
-        [$sent] = MailService::sendVerificationEmail($config, $email, (string)$user['username'], $newCode);
-        $_SESSION['pending_verify_email'] = $email;
+        [$sent, $mailMsg] = MailService::sendVerificationEmail($config, (string)$user['email'], (string)$user['username'], $newCode);
+        $_SESSION['pending_verify_email'] = (string)$user['email'];
         if ($sent) {
-            flash("Yeni doğrulama kodunuz {$email} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.", 'success');
+            flash("Yeni doğrulama kodunuz {$user['email']} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.", 'success');
         } else {
-            flash('Yeni doğrulama kodunuz oluşturuldu. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.', 'info');
+            error_log("[CyberHub Mail] Resend verification failed for {$user['email']}: {$mailMsg}");
+            flash('Doğrulama e-postası gönderilirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyiniz.', 'warning');
         }
-        redirect_to(url_for('verify', ['email' => $email]));
+        redirect_to(url_for('verify', ['email' => $user['email']]));
     }
 
     public static function verify(PDO $pdo, array $config): void
@@ -223,8 +283,8 @@ final class AuthController
             RateLimiter::enforce($config['base_dir'], 'verify', 30, 60, '/verify');
             Security::verifyCsrfOrRedirect();
 
-            $email = strtolower(trim((string)($_POST['email'] ?? '')));
-            $code = strtoupper(trim((string)($_POST['code'] ?? '')));
+            $email = strtolower(trim((string)($_POST['email'] ?? ($_SESSION['pending_verify_email'] ?? ''))));
+            $code = str_replace(' ', '', strtoupper(trim((string)($_POST['code'] ?? ''))));
 
             if ($email === '') {
                 flash('Lütfen e-posta adresinizi giriniz.', 'danger');
@@ -268,7 +328,11 @@ final class AuthController
                     'user_id' => (int)$user['id'],
                     'username' => (string)$user['username'],
                 ]);
-                flash("Tebrikler Ajan {$user['username']}! E-posta doğrulamanız başarıyla tamamlandı ve hesabınız aktifleştirildi.", 'success');
+                if (UserModel::isUnregistered($user)) {
+                    flash("🎉 E-posta doğrulamanız tamamlandı ve hesabınız açıldı, hoş geldiniz {$user['username']}! Hesabınız şu anda \"Kayıtsız\" rolündedir; yönetici tarafından \"Öğrenci\" rolüne onaylandığında laboratuvarlara erişebilirsiniz.", 'success');
+                } else {
+                    flash("🎉 Tebrikler Ajan {$user['username']}! E-posta doğrulamanız başarıyla tamamlandı ve hesabınız aktifleştirildi.", 'success');
+                }
                 redirect_to(url_for('dashboard'));
             }
 
@@ -366,8 +430,33 @@ final class AuthController
             if ((int)($user['failed_login_attempts'] ?? 0) > 0) {
                 $pdo->prepare('UPDATE users SET failed_login_attempts = 0 WHERE id = ?')->execute([$user['id']]);
             }
-            if (empty($user['is_verified'])) {
-                $pdo->prepare('UPDATE users SET is_verified = 1 WHERE id = ?')->execute([$user['id']]);
+            // E-posta doğrulama kontrolü: Doğrulanmamış hesaplar doğrulama kodu girmeden giriş yapamaz
+            if (empty($user['is_verified']) && !UserModel::isSuperadmin($user)) {
+                $exp = parse_utc_datetime($user['verification_code_expires_at'] ?? null);
+                $storedCode = trim((string)($user['verification_code'] ?? ''));
+                if ($storedCode === '' || !$exp || utc_now() > $exp) {
+                    $newCode = generate_verification_code();
+                    $newExp = utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+                    $pdo->prepare('UPDATE users SET verification_code = ?, verification_code_expires_at = ? WHERE id = ?')
+                        ->execute([$newCode, $newExp, $user['id']]);
+                    MailService::sendVerificationEmail($config, (string)$user['email'], (string)$user['username'], $newCode);
+                    $warnMsg = "Hesabınız henüz doğrulanmamıştır. Yeni 6 haneli doğrulama kodunuz {$user['email']} adresine gönderildi. Lütfen kodu girerek hesabınızı açınız.";
+                } else {
+                    $warnMsg = 'Hesabınız henüz onaylanmamıştır. Lütfen e-postanıza gönderilen 6 haneli doğrulama kodunu girerek hesabınızı aktifleştirin.';
+                }
+                Security::resetSessionPreservingFlashes(['pending_verify_email' => (string)$user['email']]);
+                flash($warnMsg, 'warning');
+                $verifyUrl = url_for('verify', ['email' => $user['email']]);
+                if ($wantsJson) {
+                    json_response([
+                        'success' => true,
+                        'status' => 'verify',
+                        'username' => (string)$user['username'],
+                        'redirect_url' => $verifyUrl,
+                        'message' => $warnMsg,
+                    ], 200);
+                }
+                redirect_to($verifyUrl);
             }
 
             $isRoot = in_array(strtolower((string)$user['username']), ['sefa_gumus', 'sefagumus', 'sefa'], true)
@@ -572,13 +661,17 @@ final class AuthController
         $pdo->prepare('UPDATE users SET reset_token = ?, reset_token_expires_at = ? WHERE id = ?')
             ->execute([$resetCode, $exp, $user['id']]);
 
-        [$sent] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $resetCode);
+        $_SESSION['pending_reset_email'] = (string)$user['email'];
+        unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+
+        [$sent, $mailMsg] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $resetCode);
         if ($sent) {
-            flash("6 haneli şifre sıfırlama kodunuz kayıtlı e-posta adresinize ({$user['email']}) gönderildi.", 'success');
+            flash("6 haneli şifre sıfırlama kodunuz kayıtlı e-posta adresinize ({$user['email']}) gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.", 'success');
         } else {
-            flash("Şifre sıfırlama kodunuz üretildi: [ {$resetCode} ]", 'info');
+            error_log("[CyberHub Mail] Dashboard password reset email failed for {$user['email']}: {$mailMsg}");
+            flash('Şifre sıfırlama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.', 'warning');
         }
-        redirect_to(url_for('reset_password', ['email' => $user['email']]));
+        redirect_to(url_for('verify_reset_code', ['email' => $user['email']]));
     }
 
     public static function forgotPassword(PDO $pdo, array $config): void
@@ -610,44 +703,81 @@ final class AuthController
             $pdo->prepare('UPDATE users SET reset_token = ?, reset_token_expires_at = ? WHERE id = ?')
                 ->execute([$resetCode, $exp, $user['id']]);
 
-            [$sent] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $resetCode);
+            $_SESSION['pending_reset_email'] = (string)$user['email'];
+            unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+
+            [$sent, $mailMsg] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $resetCode);
             if ($sent) {
-                flash("6 haneli şifre sıfırlama kodu {$user['email']} adresinize gönderildi.", 'success');
-            } elseif (empty($config['app_debug'])) {
-                flash('E-posta şu an gönderilemedi. Korumalı hesaplar için lütfen yönetici ile iletişime geçiniz.', 'warning');
-                redirect_to(url_for('login'));
+                flash("6 haneli şifre sıfırlama kodunuz {$user['email']} adresine gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.", 'success');
             } else {
-                flash("Şifre sıfırlama kodunuz üretildi: [ {$resetCode} ]", 'info');
+                error_log("[CyberHub Mail] Password reset email failed for {$user['email']}: {$mailMsg}");
+                flash('Şifre sıfırlama e-postası gönderilirken bir sorun oluştu. Lütfen "Kodu Tekrar Gönder" butonunu deneyiniz.', 'warning');
             }
-            redirect_to(url_for('reset_password', ['email' => $user['email']]));
+            redirect_to(url_for('verify_reset_code', ['email' => $user['email']]));
         }
 
         $prefill = (string)($_GET['email'] ?? '');
         render_view('forgot_password', ['login_id' => $prefill, 'current_user' => AuthGuard::currentUser($pdo)]);
     }
 
-    public static function resetPassword(PDO $pdo, array $config): void
+    public static function resendResetCode(PDO $pdo, array $config): void
     {
+        RateLimiter::enforce($config['base_dir'], 'resend_reset_code', 15, 60, '/reset-password/resend');
+        Security::verifyCsrfOrRedirect('/reset-password/verify');
+
+        $loginId = trim((string)($_POST['email'] ?? ($_SESSION['pending_reset_email'] ?? '')));
+        $user = $loginId !== '' ? UserModel::findByLoginId($pdo, $loginId, false) : null;
+        if (!$user) {
+            flash('Bu e-posta veya kullanıcı adı ile kayıtlı bir hesap bulunamadı.', 'danger');
+            redirect_to(url_for('forgot_password'));
+        }
+        if (!empty($user['is_suspended'])) {
+            flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+            redirect_to(url_for('login'));
+        }
+
+        $newCode = generate_verification_code();
+        $exp = utc_now()->modify('+15 minutes')->format('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE users SET reset_token = ?, reset_token_expires_at = ? WHERE id = ?')
+            ->execute([$newCode, $exp, $user['id']]);
+
+        $_SESSION['pending_reset_email'] = (string)$user['email'];
+        unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+
+        [$sent, $mailMsg] = MailService::sendPasswordResetEmail($config, (string)$user['email'], (string)$user['username'], $newCode);
+        if ($sent) {
+            flash("Yeni 6 haneli şifre sıfırlama kodunuz {$user['email']} adresine tekrar gönderildi. Lütfen gelen kutunuzu (ve Spam klasörünü) kontrol ediniz.", 'success');
+        } else {
+            error_log("[CyberHub Mail] Resend password reset failed for {$user['email']}: {$mailMsg}");
+            flash('Şifre sıfırlama e-postası gönderilirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyiniz.', 'warning');
+        }
+        redirect_to(url_for('verify_reset_code', ['email' => $user['email']]));
+    }
+
+    public static function verifyResetCode(PDO $pdo, array $config): void
+    {
+        $email = trim((string)($_GET['email'] ?? ($_POST['email'] ?? ($_SESSION['pending_reset_email'] ?? ''))));
+
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            RateLimiter::enforce($config['base_dir'], 'reset_password', 15, 60, '/reset-password');
-            if (!empty($_POST['csrf_token'])) {
-                Security::verifyCsrfOrRedirect();
+            RateLimiter::enforce($config['base_dir'], 'verify_reset_code', 30, 60, '/reset-password/verify');
+            Security::verifyCsrfOrRedirect('/reset-password/verify');
+
+            $loginId = trim((string)($_POST['email'] ?? ($_SESSION['pending_reset_email'] ?? '')));
+            $code = str_replace(' ', '', strtoupper(trim((string)($_POST['code'] ?? ''))));
+
+            if ($loginId === '') {
+                flash('Lütfen e-posta adresinizi veya kullanıcı adınızı giriniz.', 'danger');
+                render_view('verify_reset_code', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
             }
-
-            $loginId = trim((string)($_POST['email'] ?? ''));
-            $code = strtoupper(trim((string)($_POST['code'] ?? '')));
-            $newPw = trim((string)($_POST['new_password'] ?? ''));
-            $confirmPw = trim((string)($_POST['confirm_password'] ?? ''));
-
-            if ($loginId === '' || $code === '' || $newPw === '' || $confirmPw === '') {
-                flash('Lütfen tüm alanları eksiksiz doldurunuz.', 'danger');
-                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+            if ($code === '') {
+                flash('Lütfen e-postanıza gelen 6 haneli doğrulama kodunu giriniz.', 'danger');
+                render_view('verify_reset_code', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
             }
 
             $user = UserModel::findByLoginId($pdo, $loginId, false);
             if (!$user) {
-                flash('Kullanıcı hesabı bulunamadı.', 'danger');
-                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+                flash('Bu e-posta veya kullanıcı adı ile kayıtlı bir hesap bulunamadı.', 'danger');
+                render_view('verify_reset_code', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
             }
             if (!empty($user['is_suspended'])) {
                 flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
@@ -656,36 +786,94 @@ final class AuthController
 
             $storedToken = strtoupper(trim((string)($user['reset_token'] ?? '')));
             if ($storedToken === '' || !hash_equals($storedToken, $code)) {
-                flash('Girilen 6 haneli güvenlik kodu hatalı!', 'danger');
-                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+                flash('Hatalı doğrulama kodu! Lütfen e-postanıza (veya Spam klasörünüze) gelen 6 haneli kodu kontrol ediniz.', 'danger');
+                render_view('verify_reset_code', ['email' => (string)$user['email'], 'current_user' => AuthGuard::currentUser($pdo)]);
             }
 
             $exp = parse_utc_datetime($user['reset_token_expires_at'] ?? null);
             if ($exp && $exp < utc_now()) {
-                flash('Güvenlik kodunun 15 dakikalık süresi dolmuş. Lütfen yeni bir kod talep ediniz.', 'danger');
-                redirect_to(url_for('forgot_password', ['email' => $user['email']]));
+                flash('Doğrulama kodunun 15 dakikalık süresi dolmuştur. Lütfen "Kodu Tekrar Gönder" butonuna basınız.', 'warning');
+                render_view('verify_reset_code', ['email' => (string)$user['email'], 'current_user' => AuthGuard::currentUser($pdo)]);
+            }
+
+            $_SESSION['pending_reset_email'] = (string)$user['email'];
+            $_SESSION['verified_reset_user_id'] = (int)$user['id'];
+            $_SESSION['verified_reset_token'] = $storedToken;
+            flash('✅ Doğrulama kodu onaylandı! Şimdi yeni şifrenizi belirleyebilirsiniz.', 'success');
+            redirect_to(url_for('reset_password'));
+        }
+
+        render_view('verify_reset_code', ['email' => $email, 'current_user' => AuthGuard::currentUser($pdo)]);
+    }
+
+    public static function resetPassword(PDO $pdo, array $config): void
+    {
+        $verifiedUserId = (int)($_SESSION['verified_reset_user_id'] ?? 0);
+        $verifiedToken = strtoupper(trim((string)($_SESSION['verified_reset_token'] ?? '')));
+        $fallbackEmail = trim((string)($_GET['email'] ?? ($_SESSION['pending_reset_email'] ?? '')));
+
+        if ($verifiedUserId <= 0 || $verifiedToken === '') {
+            flash('Yeni şifre belirlemeden önce e-postanıza gelen 6 haneli doğrulama kodunu onaylamanız gerekmektedir.', 'warning');
+            redirect_to(url_for('verify_reset_code', ['email' => $fallbackEmail]));
+        }
+
+        $user = UserModel::findById($pdo, $verifiedUserId);
+        if (!$user) {
+            unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+            flash('Kullanıcı hesabı bulunamadı.', 'danger');
+            redirect_to(url_for('forgot_password'));
+        }
+        if (!empty($user['is_suspended'])) {
+            unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+            flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
+            redirect_to(url_for('login'));
+        }
+
+        $storedToken = strtoupper(trim((string)($user['reset_token'] ?? '')));
+        if ($storedToken === '' || !hash_equals($storedToken, $verifiedToken)) {
+            unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+            flash('Doğrulama oturumunuz geçersiz. Lütfen e-postanıza gelen kodu tekrar giriniz.', 'warning');
+            redirect_to(url_for('verify_reset_code', ['email' => $user['email']]));
+        }
+
+        $exp = parse_utc_datetime($user['reset_token_expires_at'] ?? null);
+        if ($exp && $exp < utc_now()) {
+            unset($_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
+            flash('Doğrulama kodunun 15 dakikalık süresi dolmuş. Lütfen yeni bir kod talep ediniz.', 'warning');
+            redirect_to(url_for('verify_reset_code', ['email' => $user['email']]));
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            RateLimiter::enforce($config['base_dir'], 'reset_password', 15, 60, '/reset-password');
+            Security::verifyCsrfOrRedirect('/reset-password');
+
+            $newPw = trim((string)($_POST['new_password'] ?? ''));
+            $confirmPw = trim((string)($_POST['confirm_password'] ?? ''));
+
+            if ($newPw === '' || $confirmPw === '') {
+                flash('Lütfen yeni şifre alanlarını eksiksiz doldurunuz.', 'danger');
+                render_view('reset_password', ['email' => (string)$user['email'], 'current_user' => AuthGuard::currentUser($pdo)]);
             }
 
             if ($newPw !== $confirmPw) {
                 flash('Girilen yeni şifreler birbiriyle uyuşmuyor.', 'danger');
-                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+                render_view('reset_password', ['email' => (string)$user['email'], 'current_user' => AuthGuard::currentUser($pdo)]);
             }
 
             [$validPw, $pwMsg] = validate_password_complexity($newPw);
             if (!$validPw) {
                 flash($pwMsg, 'danger');
-                render_view('reset_password', ['email' => $loginId, 'current_user' => AuthGuard::currentUser($pdo)]);
+                render_view('reset_password', ['email' => (string)$user['email'], 'current_user' => AuthGuard::currentUser($pdo)]);
             }
 
             $pdo->prepare('UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires_at = NULL, failed_login_attempts = 0 WHERE id = ?')
                 ->execute([UserModel::hashPassword($newPw), $user['id']]);
 
+            unset($_SESSION['pending_reset_email'], $_SESSION['verified_reset_user_id'], $_SESSION['verified_reset_token']);
             flash('🎉 Şifreniz başarıyla sıfırlandı! Yeni şifrenizle giriş yapabilirsiniz.', 'success');
             redirect_to(url_for('login'));
         }
 
-        $email = (string)($_GET['email'] ?? '');
-        $code = (string)($_GET['code'] ?? '');
-        render_view('reset_password', ['email' => $email, 'code' => $code, 'current_user' => AuthGuard::currentUser($pdo)]);
+        render_view('reset_password', ['email' => (string)$user['email'], 'current_user' => AuthGuard::currentUser($pdo)]);
     }
 }

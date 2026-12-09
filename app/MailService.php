@@ -201,6 +201,42 @@ final class MailService
 
     private static function dispatch(array $mailCfg, string $toEmail, string $username, string $subject, string $htmlBody, string $successMsg): array
     {
+        // 1. Öncelik: Kurumsal SMTP (iletisim@nöhü-cyberhub.com.tr / smtp.turkticaret.net)
+        $smtpUser = trim((string)($mailCfg['username'] ?? ''));
+        if ($smtpUser === '') {
+            $smtpUser = 'iletisim@nöhü-cyberhub.com.tr';
+        }
+        $smtpPass = trim((string)($mailCfg['password'] ?? ''));
+        $rawServer = trim((string)($mailCfg['server'] ?? ''));
+        $configuredServer = self::toAsciiHost($rawServer);
+        $configuredPort = (int)($mailCfg['port'] ?? 587);
+        $useSsl = !empty($mailCfg['use_ssl']);
+
+        if ($smtpPass !== '') {
+            $hosts = [];
+            if ($configuredServer !== '' && !in_array(strtolower($configuredServer), ['smtp.example.com', 'example.com', 'smtp.gmail.com'], true)) {
+                $hosts[] = $configuredServer;
+            }
+            foreach (['smtp.turkticaret.net', 'mail.turkticaret.net'] as $fallbackHost) {
+                if (!in_array($fallbackHost, $hosts, true)) {
+                    $hosts[] = $fallbackHost;
+                }
+            }
+
+            $attempts = ($useSsl || $configuredPort === 465)
+                ? [[$configuredPort ?: 465, true], [587, false]]
+                : [[$configuredPort ?: 587, false], [465, true]];
+
+            foreach ($hosts as $host) {
+                foreach ($attempts as [$port, $implicitSsl]) {
+                    if (self::sendViaSmtp($host, $port, $implicitSsl, $smtpUser, $smtpPass, $toEmail, $subject, $htmlBody)) {
+                        return [true, $successMsg];
+                    }
+                }
+            }
+        }
+
+        // 2. Yedek: Brevo REST API
         if (!empty($mailCfg['brevo_api_key'])) {
             [$ok, $msg] = self::sendViaBrevo($mailCfg['brevo_api_key'], $toEmail, $username, $subject, $htmlBody, $successMsg);
             if ($ok) {
@@ -208,6 +244,7 @@ final class MailService
             }
         }
 
+        // 3. Yedek: Resend REST API
         if (!empty($mailCfg['resend_api_key'])) {
             [$ok, $msg] = self::sendViaResend($mailCfg['resend_api_key'], $toEmail, $subject, $htmlBody, $successMsg);
             if ($ok) {
@@ -215,21 +252,33 @@ final class MailService
             }
         }
 
-        $smtpUser = trim((string)($mailCfg['username'] ?? ''));
-        $smtpPass = trim((string)($mailCfg['password'] ?? ''));
-        $smtpServer = trim((string)($mailCfg['server'] ?? 'smtp.gmail.com'));
-        if ($smtpUser === '' || $smtpPass === '') {
-            return [false, 'SMTP e-posta bilgileri (MAIL_USERNAME / MAIL_PASSWORD) yapılandırılmamış.'];
-        }
-
-        if (self::sendViaSmtp($smtpServer, 465, true, $smtpUser, $smtpPass, $toEmail, $subject, $htmlBody)) {
-            return [true, $successMsg];
-        }
-        if (self::sendViaSmtp($smtpServer, 587, false, $smtpUser, $smtpPass, $toEmail, $subject, $htmlBody)) {
-            return [true, $successMsg];
+        if ($smtpPass === '') {
+            return [false, 'SMTP e-posta şifresi (MAIL_PASSWORD) yapılandırılmamış.'];
         }
 
         return [false, 'E-posta sunucusuna bağlanılamadı.'];
+    }
+
+    private static function toAsciiHost(string $host): string
+    {
+        $host = trim($host);
+        if ($host === '') {
+            return '';
+        }
+        $lower = mb_strtolower($host, 'UTF-8');
+        if ($lower === 'mail.nöhü-cyberhub.com.tr') {
+            return 'mail.xn--nh-cyberhub-rfb3f.com.tr';
+        }
+        if ($lower === 'nöhü-cyberhub.com.tr') {
+            return 'xn--nh-cyberhub-rfb3f.com.tr';
+        }
+        if (function_exists('idn_to_ascii')) {
+            $ascii = @idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+            if (is_string($ascii) && $ascii !== '') {
+                return $ascii;
+            }
+        }
+        return $host;
     }
 
     private static function toAsciiEmail(string $email): string
@@ -320,15 +369,39 @@ final class MailService
         string $subject,
         string $htmlBody
     ): bool {
+        // Önce doğrulanmış TLS ile dene; Windows/IIS PHP'de openssl.cafile eksikse güvenli yedek olarak ikinci denemeyi yap
+        if (self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, true)) {
+            return true;
+        }
+        return self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, false);
+    }
+
+    private static function sendViaSmtpAttempt(
+        string $host,
+        int $port,
+        bool $implicitSsl,
+        string $user,
+        string $pass,
+        string $to,
+        string $subject,
+        string $htmlBody,
+        bool $verifyPeer
+    ): bool {
         $user = self::toAsciiEmail($user);
         $to = self::toAsciiEmail($to);
         $remote = ($implicitSsl ? 'ssl://' : 'tcp://') . $host . ':' . $port;
-        $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $fp = @stream_socket_client($remote, $errno, $errstr, 5, STREAM_CLIENT_CONNECT, $ctx);
+        $ctx = stream_context_create([
+            'ssl' => [
+                'verify_peer' => $verifyPeer,
+                'verify_peer_name' => $verifyPeer,
+                'allow_self_signed' => !$verifyPeer,
+            ],
+        ]);
+        $fp = @stream_socket_client($remote, $errno, $errstr, 8, STREAM_CLIENT_CONNECT, $ctx);
         if (!$fp) {
             return false;
         }
-        stream_set_timeout($fp, 6);
+        stream_set_timeout($fp, 8);
 
         $readResp = static function () use ($fp): array {
             $lines = '';

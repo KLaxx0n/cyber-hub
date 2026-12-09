@@ -119,6 +119,15 @@ switch ($path) {
     case '/forgot-password':
         AuthController::forgotPassword($pdo, $config);
         break;
+    case '/reset-password/verify':
+        AuthController::verifyResetCode($pdo, $config);
+        break;
+    case '/reset-password/resend':
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            AuthController::resendResetCode($pdo, $config);
+        }
+        redirect_to(url_for('forgot_password'));
+        break;
     case '/reset-password':
         AuthController::resetPassword($pdo, $config);
         break;

@@ -28,6 +28,16 @@ final class AuthGuard
         if (!empty($user['is_suspended'])) {
             self::rejectSuspendedUser($path);
         }
+        if (empty($user['is_verified']) && !UserModel::isSuperadmin($user)) {
+            $pendingEmail = (string)($user['email'] ?? '');
+            Security::resetSessionPreservingFlashes(['pending_verify_email' => $pendingEmail]);
+            $msg = 'Hesabınız henüz e-posta ile doğrulanmamış. Lütfen e-postanıza gelen 6 haneli doğrulama kodunu giriniz.';
+            if (is_json_or_api_request($path)) {
+                json_response(['success' => false, 'message' => $msg], 403);
+            }
+            flash($msg, 'warning');
+            redirect_to(url_for('verify', ['email' => $pendingEmail]));
+        }
     }
 
     public static function currentUser(PDO $pdo): ?array
@@ -38,6 +48,11 @@ final class AuthGuard
         $user = UserModel::findById($pdo, (int)$_SESSION['user_id']);
         if (!$user || !empty($user['is_suspended'])) {
             $_SESSION = ['csrf_token' => Security::csrfToken()];
+            return null;
+        }
+        if (empty($user['is_verified']) && !UserModel::isSuperadmin($user)) {
+            $pendingEmail = (string)($user['email'] ?? '');
+            $_SESSION = ['csrf_token' => Security::csrfToken(), 'pending_verify_email' => $pendingEmail];
             return null;
         }
         return $user;
@@ -57,6 +72,12 @@ final class AuthGuard
         }
         if (!empty($user['is_suspended'])) {
             self::rejectSuspendedUser();
+        }
+        if (empty($user['is_verified']) && !UserModel::isSuperadmin($user)) {
+            $pendingEmail = (string)($user['email'] ?? '');
+            Security::resetSessionPreservingFlashes(['pending_verify_email' => $pendingEmail]);
+            flash('Hesabınız henüz e-posta ile doğrulanmamış. Lütfen e-postanıza gelen 6 haneli doğrulama kodunu giriniz.', 'warning');
+            redirect_to(url_for('verify', ['email' => $pendingEmail]));
         }
         return $user;
     }
@@ -81,6 +102,16 @@ final class AuthGuard
         }
         if (!empty($user['is_suspended'])) {
             self::rejectSuspendedUser($path);
+        }
+        if (empty($user['is_verified']) && !UserModel::isSuperadmin($user)) {
+            $pendingEmail = (string)($user['email'] ?? '');
+            Security::resetSessionPreservingFlashes(['pending_verify_email' => $pendingEmail]);
+            $msg = 'Hesabınız henüz e-posta ile doğrulanmamış. Lütfen e-postanıza gelen 6 haneli doğrulama kodunu giriniz.';
+            if (is_json_or_api_request($path)) {
+                json_response(['success' => false, 'message' => $msg], 403);
+            }
+            flash($msg, 'warning');
+            redirect_to(url_for('verify', ['email' => $pendingEmail]));
         }
         if (UserModel::isUnregistered($user)) {
             $msg = 'Laboratuvarlara erişim izniniz yok. Hesabınız "Kayıtsız" rolünde olduğu için yöneticinin rolünüzü "Öğrenci" olarak onaylaması gerekmektedir.';

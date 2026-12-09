@@ -43,7 +43,7 @@ $title = 'Şifre Sıfırlama - NÖHÜ Siber Güvenlik Platformu';
                 <i class="fa-solid fa-arrow-left text-[10px]"></i>
                 <span>Giriş Ekranına Dön</span>
             </a>
-            <a href="<?= e(url_for('reset_password')) ?>" class="text-amber-400 hover:text-amber-300 transition-colors">
+            <a href="<?= e(url_for('verify_reset_code')) ?>" class="text-amber-400 hover:text-amber-300 transition-colors">
                 <span>Kodum Var &rarr;</span>
             </a>
         </div>

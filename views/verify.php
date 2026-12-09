@@ -25,7 +25,15 @@ HTML;
 
         <form action="<?= e(url_for('verify')) ?>" method="POST" class="mt-6 space-y-4">
             <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-            <input type="hidden" name="email" value="<?= e($email ?? '') ?>">
+            <?php if (!empty($email)): ?>
+            <input type="hidden" name="email" value="<?= e($email) ?>">
+            <?php else: ?>
+            <div class="text-left">
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">E-Posta Adresi</label>
+                <input type="email" name="email" value="" required placeholder="ogrenci@ohu.edu.tr"
+                    class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-sm text-white focus:outline-none focus:border-blue-500 transition-colors">
+            </div>
+            <?php endif; ?>
 
             <div>
                 <label class="block text-xs font-medium text-slate-300 mb-2">6 Haneli Doğrulama Kodu</label>
@@ -34,11 +42,11 @@ HTML;
             </div>
 
             <p class="text-[11px] text-slate-500">
-                <i class="fa-solid fa-circle-info mr-1"></i>Lütfen gelen kutunuzu (veya Spam klasörünü) kontrol ediniz.
+                <i class="fa-solid fa-circle-info mr-1"></i>Lütfen gelen kutunuzu (veya Spam klasörünü) kontrol ediniz. Kod 15 dakika geçerlidir.
             </p>
 
-            <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors shadow-sm">
-                Hesabı Doğrula ve Girişe Geç
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors shadow-sm cursor-pointer">
+                Kodu Doğrula ve Hesabı Aç
             </button>
         </form>
 

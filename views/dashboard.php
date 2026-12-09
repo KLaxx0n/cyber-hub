@@ -452,7 +452,7 @@ $initialChar = mb_strtoupper(mb_substr((string)$user['username'], 0, 1, 'UTF-8')
                             <span>E-Postama Sıfırlama Kodu Gönder</span>
                         </button>
                     </form>
-                    <a href="<?= e(url_for('reset_password', ['email' => $user['email']])) ?>" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-medium text-xs font-mono transition-colors flex items-center justify-center space-x-2">
+                    <a href="<?= e(url_for('verify_reset_code', ['email' => $user['email']])) ?>" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 font-medium text-xs font-mono transition-colors flex items-center justify-center space-x-2">
                         <i class="fa-solid fa-key"></i>
                         <span>Zaten Kodum Var, Şifremi Yenile &rarr;</span>
                     </a>
