@@ -1,0 +1,509 @@
+/* ============================================================
+   NÖHÜ CyberHub - Aurora Login Sayfası Özel Stilleri
+   cyber.css global input/card kurallarıyla çakışmayacak şekilde izole
+   ============================================================ */
+
+#aurora-bg-canvas,
+#aurora-fx-canvas,
+#aurora-vig {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#aurora-bg-canvas {
+  z-index: 0;
+}
+
+#aurora-fx-canvas {
+  z-index: 25;
+  pointer-events: none;
+}
+
+#aurora-vig {
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 40%,
+    rgba(220, 38, 38, 0.62) 100%
+  );
+  mix-blend-mode: screen;
+}
+
+/* Footer'ın göl yansımasını örtmemesi için giriş sayfasında daha şeffaf görünüm */
+body footer {
+  background-color: rgba(6, 9, 15, 0.42) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.aurora-stage {
+  min-height: calc(100vh - 13.5rem);
+  display: grid;
+  place-items: center;
+  padding: 2.25rem 1rem 1.75rem;
+  position: relative;
+}
+
+.aurora-card {
+  grid-area: 1 / 1;
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 32px 30px 26px;
+  border-radius: 12px;
+  background: linear-gradient(
+    165deg,
+    rgba(15, 23, 42, 0.50) 0%,
+    rgba(6, 9, 15, 0.72) 100%
+  );
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    0 24px 60px rgba(2, 6, 15, 0.72),
+    0 0 38px rgba(34, 211, 238, 0.09);
+  opacity: 0;
+  transform: scale(0.94);
+  will-change: transform, opacity, filter;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.aurora-card:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.aurora-card--wide {
+  max-width: 456px;
+  padding: 22px 26px 20px;
+}
+
+.aurora-card--wide .aurora-logo-wrap,
+.aurora-card--wide .aurora-logo-img {
+  width: 50px;
+  height: 50px;
+}
+
+.aurora-card--wide .aurora-logo-wrap {
+  margin-bottom: 8px;
+}
+
+.aurora-card--wide .aurora-card-header {
+  margin-bottom: 14px;
+}
+
+.aurora-card--wide .aurora-form {
+  gap: 10px;
+}
+
+.aurora-card--wide .aurora-input {
+  height: 38px;
+}
+
+.aurora-card--wide .aurora-card-footer {
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.aurora-hint {
+  margin: 1px 0 0;
+  font-size: 10.5px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.aurora-rules-box {
+  margin-top: 4px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(9, 14, 26, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.aurora-existing-banner {
+  margin-bottom: 14px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: rgba(23, 37, 84, 0.58);
+  border: 1px solid rgba(59, 130, 246, 0.42);
+  color: #bfdbfe;
+  font-size: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.aurora-card.lv-storm {
+  border-color: rgba(239, 68, 68, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 162, 162, 0.22),
+    0 24px 64px rgba(18, 2, 6, 0.82),
+    0 0 46px rgba(220, 38, 38, 0.44);
+}
+
+.aurora-sound-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.aurora-sound-btn:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.8);
+}
+
+.aurora-sound-btn .icon-sound-off {
+  display: none;
+}
+
+.aurora-sound-btn.is-muted .icon-sound-on {
+  display: none;
+}
+
+.aurora-sound-btn.is-muted .icon-sound-off {
+  display: block;
+  color: #64748b;
+}
+
+.aurora-card-header {
+  text-align: center;
+  margin-bottom: 22px;
+}
+
+.aurora-logo-wrap {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aurora-logo-img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 12px rgba(34, 211, 238, 0.4));
+}
+
+.aurora-card-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+}
+
+.aurora-card-subtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.aurora-form-alert {
+  display: none;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  background: rgba(127, 29, 29, 0.55);
+  color: #fecdd3;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.aurora-form-alert.is-shown {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.aurora-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.aurora-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.aurora-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aurora-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cbd5e1;
+}
+
+.aurora-forgot-link {
+  font-size: 11px;
+  color: #fbbf24;
+  transition: color 0.18s ease;
+}
+
+.aurora-forgot-link:hover {
+  color: #fcd34d;
+}
+
+.aurora-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.aurora-input-icon {
+  position: absolute;
+  left: 12px;
+  color: #64748b;
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 2;
+  transition: color 0.18s ease;
+}
+
+.aurora-input-wrap:focus-within .aurora-input-icon {
+  color: #22d3ee;
+}
+
+.aurora-input {
+  width: 100%;
+  height: 41px;
+  padding: 0 12px 0 36px;
+  border-radius: 8px;
+  background-color: rgba(13, 19, 31, 0.62) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: #f1f5f9 !important;
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.aurora-input--pass {
+  padding-right: 40px;
+}
+
+.aurora-input::placeholder {
+  color: rgba(148, 163, 184, 0.55);
+}
+
+.aurora-input:focus {
+  border-color: #3b82f6 !important;
+  background-color: rgba(11, 15, 23, 0.84) !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25) !important;
+}
+
+.aurora-input.is-invalid,
+.aurora-input.is-invalid:focus {
+  border-color: rgba(239, 68, 68, 0.88) !important;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.26) !important;
+}
+
+.aurora-eye-btn {
+  position: absolute;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.aurora-eye-btn:hover {
+  color: #f1f5f9;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.aurora-eye-btn .eye-closed {
+  display: none;
+}
+
+.aurora-eye-btn.is-visible .eye-open {
+  display: none;
+}
+
+.aurora-eye-btn.is-visible .eye-closed {
+  display: block;
+}
+
+.aurora-field-err {
+  margin: 0;
+  min-height: 15px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #fda4af;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.aurora-field-err.is-shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.aurora-submit-btn {
+  margin-top: 4px;
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-radius: 8px;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow:
+    0 8px 24px rgba(37, 99, 235, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: background-color 0.18s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.aurora-submit-btn:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  box-shadow:
+    0 10px 28px rgba(37, 99, 235, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.aurora-submit-btn:disabled {
+  opacity: 0.75;
+  cursor: wait;
+  transform: none;
+}
+
+.aurora-card-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(30, 41, 59, 0.85);
+  text-align: center;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.aurora-register-link {
+  color: #60a5fa;
+  font-weight: 500;
+  margin-left: 4px;
+  transition: color 0.18s ease;
+}
+
+.aurora-register-link:hover {
+  color: #93c5fd;
+}
+
+/* Başarılı Giriş / Aurora Flood Karşılama Ekranı */
+.aurora-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+
+.aurora-welcome.is-active {
+  pointer-events: auto;
+}
+
+.aurora-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  background: rgba(6, 78, 59, 0.55);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #6ee7b7;
+  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.25);
+}
+
+.aurora-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.aurora-welcome-title {
+  margin: 0 0 8px;
+  font-size: clamp(26px, 4vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  text-shadow:
+    0 2px 24px rgba(34, 211, 238, 0.45),
+    0 4px 18px rgba(0, 0, 0, 0.72);
+}
+
+.aurora-welcome-sub {
+  margin: 0;
+  font-size: 14px;
+  color: rgba(226, 232, 240, 0.88);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.78);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-card,
+  .aurora-welcome,
+  .aurora-submit-btn,
+  .aurora-sound-btn {
+    transition: none;
+  }
+}

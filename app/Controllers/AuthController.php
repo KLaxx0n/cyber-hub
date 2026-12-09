@@ -10,6 +10,7 @@ final class AuthController
 
     public static function register(PDO $pdo, array $config): void
     {
+        $wantsJson = is_json_or_api_request('/register');
         $existingUser = null;
         if (!empty($_SESSION['user_id'])) {
             $u = UserModel::findById($pdo, (int)$_SESSION['user_id']);
@@ -31,43 +32,75 @@ final class AuthController
             $confirm = trim((string)($_POST['confirm_password'] ?? ''));
 
             if ($username === '' || $email === '' || $password === '') {
-                flash('Lütfen tüm zorunlu alanları doldurun.', 'danger');
+                $msg = 'Lütfen tüm zorunlu alanları doldurun.';
+                if ($wantsJson) {
+                    $missingField = $username === '' ? 'username' : ($email === '' ? 'email' : 'password');
+                    json_response(['success' => false, 'field' => $missingField, 'message' => $msg], 400);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             $uLen = mb_strlen($username, 'UTF-8');
             if ($uLen < 3 || $uLen > 64 || !preg_match('/^[a-zA-Z0-9_çğıöşüÇĞİÖŞÜ.\-]+$/u', $username)) {
-                flash('Kullanıcı adı 3-64 karakter uzunluğunda olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.', 'danger');
+                $msg = 'Kullanıcı adı 3-64 karakter uzunluğunda olmalı ve yalnızca harf, rakam, alt çizgi, nokta ve tire içerebilir.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'username', 'message' => $msg], 400);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             if (in_array(strtolower($username), self::RESERVED_USERNAMES, true)) {
-                flash('Bu kullanıcı adı sistem tarafından ayrılmıştır. Lütfen farklı bir kullanıcı adı seçiniz.', 'danger');
+                $msg = 'Bu kullanıcı adı sistem tarafından ayrılmıştır. Lütfen farklı bir kullanıcı adı seçiniz.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'username', 'message' => $msg], 400);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             if (strlen($email) > 120 || str_contains($email, '..') || !preg_match('/^[a-zA-Z0-9_.+\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+$/', $email)) {
-                flash('Geçerli bir e-posta adresi giriniz.', 'danger');
+                $msg = 'Geçerli bir e-posta adresi giriniz.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'email', 'message' => $msg], 400);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             if (UserModel::findByUsernameCI($pdo, $username)) {
-                flash('Bu kullanıcı adı zaten kullanılmaktadır.', 'danger');
+                $msg = 'Bu kullanıcı adı zaten kullanılmaktadır.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'username', 'message' => $msg], 409);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             if (UserModel::findByEmail($pdo, $email)) {
-                flash('Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.', 'danger');
+                $msg = 'Bu e-posta adresiyle zaten bir kayıt bulunmaktadır.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'email', 'message' => $msg], 409);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             if ($password !== $confirm) {
-                flash('Girilen şifreler birbiriyle uyuşmuyor.', 'danger');
+                $msg = 'Girilen şifreler birbiriyle uyuşmuyor.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'confirm_password', 'message' => $msg], 400);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
             [$validPw, $pwMsg] = validate_password_complexity($password);
             if (!$validPw) {
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'password', 'message' => $pwMsg], 400);
+                }
                 flash($pwMsg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
@@ -90,10 +123,16 @@ final class AuthController
                 ]);
             } catch (PDOException $e) {
                 if ((string)$e->getCode() === '23000') {
-                    flash('Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.', 'danger');
+                    $msg = 'Bu kullanıcı adı veya e-posta adresi zaten kayıtlı.';
+                    $code = 409;
                 } else {
-                    flash('Kayıt sırasında veritabanı hatası oluştu. Lütfen tekrar deneyin.', 'danger');
+                    $msg = 'Kayıt sırasında veritabanı hatası oluştu. Lütfen tekrar deneyin.';
+                    $code = 500;
                 }
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'form', 'message' => $msg], $code);
+                }
+                flash($msg, 'danger');
                 render_view('register', ['username' => $rawUsername, 'email' => $email, 'existing_user' => $existingUser, 'current_user' => $existingUser]);
             }
 
@@ -106,7 +145,17 @@ final class AuthController
 
             if ($newId <= 0 || !$createdUser) {
                 flash('Hesap oluşturuldu ancak oturum başlatılamadı. Lütfen giriş sayfasından giriş yapınız.', 'warning');
-                redirect_to(url_for('login'));
+                $loginUrl = url_for('login');
+                if ($wantsJson) {
+                    json_response([
+                        'success' => true,
+                        'status' => 'login',
+                        'username' => $username,
+                        'redirect_url' => $loginUrl,
+                        'message' => 'Hesap oluşturuldu. Giriş sayfasına yönlendiriliyorsunuz...',
+                    ], 200);
+                }
+                redirect_to($loginUrl);
             }
 
             Security::resetSessionPreservingFlashes(['user_id' => $newId, 'username' => (string)$createdUser['username']]);
@@ -115,7 +164,17 @@ final class AuthController
             } else {
                 flash("🎉 Kaydınız alındı, hoş geldiniz {$createdUser['username']}! Hesabınız şu anda \"Kayıtsız\" rolündedir; yönetici tarafından \"Öğrenci\" rolüne onaylandığında laboratuvarlara erişebilirsiniz.", 'info');
             }
-            redirect_to(url_for('dashboard'));
+            $dashUrl = url_for('dashboard');
+            if ($wantsJson) {
+                json_response([
+                    'success' => true,
+                    'status' => 'authenticated',
+                    'username' => (string)$createdUser['username'],
+                    'redirect_url' => $dashUrl,
+                    'message' => 'Kaydınız oluşturuldu! Panele yönlendiriliyorsunuz...',
+                ], 200);
+            }
+            redirect_to($dashUrl);
         }
 
         render_view('register', ['existing_user' => $existingUser, 'current_user' => $existingUser]);
@@ -222,9 +281,19 @@ final class AuthController
 
     public static function login(PDO $pdo, array $config): void
     {
+        $wantsJson = is_json_or_api_request('/login');
+
         if (!empty($_SESSION['user_id'])) {
             $u = UserModel::findById($pdo, (int)$_SESSION['user_id']);
             if ($u && empty($u['is_suspended'])) {
+                if ($wantsJson && $_SERVER['REQUEST_METHOD'] === 'POST') {
+                    json_response([
+                        'success' => true,
+                        'status' => 'authenticated',
+                        'username' => (string)$u['username'],
+                        'redirect_url' => url_for('dashboard'),
+                    ], 200);
+                }
                 redirect_to(url_for('dashboard'));
             }
             $_SESSION = ['csrf_token' => Security::csrfToken()];
@@ -238,17 +307,32 @@ final class AuthController
             $password = trim((string)($_POST['password'] ?? ''));
 
             if ($loginId === '' || $password === '') {
-                flash('Lütfen kullanıcı adı/e-posta ve şifrenizi girin.', 'danger');
+                $msg = 'Lütfen kullanıcı adı/e-posta ve şifrenizi girin.';
+                if ($wantsJson) {
+                    json_response([
+                        'success' => false,
+                        'field' => $loginId === '' ? 'login_id' : 'password',
+                        'message' => $msg,
+                    ], 400);
+                }
+                flash($msg, 'danger');
                 render_view('login', ['login_id' => $loginId, 'current_user' => null]);
             }
 
             $user = UserModel::findByLoginId($pdo, $loginId, true);
             if (!$user) {
-                flash('Bu kullanıcı adı veya e-posta ile kayıtlı bir hesap bulunamadı.', 'danger');
+                $msg = 'Bu kullanıcı adı veya e-posta ile kayıtlı bir hesap bulunamadı.';
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'login_id', 'message' => $msg], 401);
+                }
+                flash($msg, 'danger');
                 render_view('login', ['login_id' => $loginId, 'current_user' => null]);
             }
 
             if (!empty($user['is_suspended'])) {
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'form', 'message' => AuthGuard::SUSPENDED_BLOCK_MSG], 403);
+                }
                 flash(AuthGuard::SUSPENDED_BLOCK_MSG, 'danger');
                 render_view('login', ['login_id' => $loginId, 'current_user' => null]);
             }
@@ -260,12 +344,16 @@ final class AuthController
                 $attempts = ((int)($user['failed_login_attempts'] ?? 0)) + 1;
                 if ($attempts >= 3) {
                     $pdo->prepare('UPDATE users SET failed_login_attempts = ?, is_suspended = 1, reset_token = NULL, reset_token_expires_at = NULL WHERE id = ?')->execute([$attempts, $user['id']]);
-                    flash('🚨 Şifrenizi 3 kez üst üste hatalı girdiniz! Hesabınız güvenlik için askıya alındı ve giriş kapatıldı. Askıyı yalnızca Root (Süper Yönetici) kaldırabilir.', 'danger');
+                    $errMsg = '🚨 Şifrenizi 3 kez üst üste hatalı girdiniz! Hesabınız güvenlik için askıya alındı ve giriş kapatıldı. Askıyı yalnızca Root (Süper Yönetici) kaldırabilir.';
                 } else {
                     $remaining = 3 - $attempts;
                     $pdo->prepare('UPDATE users SET failed_login_attempts = ? WHERE id = ?')->execute([$attempts, $user['id']]);
-                    flash("Girdiğiniz şifre hatalı! Kalan giriş hakkınız: {$remaining}.", 'danger');
+                    $errMsg = "Girdiğiniz şifre hatalı! Kalan giriş hakkınız: {$remaining}.";
                 }
+                if ($wantsJson) {
+                    json_response(['success' => false, 'field' => 'password', 'message' => $errMsg], 401);
+                }
+                flash($errMsg, 'danger');
                 render_view('login', ['login_id' => $loginId, 'current_user' => null]);
             }
 
@@ -292,7 +380,17 @@ final class AuthController
             if (!empty($user['two_factor_enabled']) && !empty($user['totp_secret'])) {
                 Security::resetSessionPreservingFlashes(['pending_2fa_user_id' => (int)$user['id']]);
                 flash('İki Adımlı Doğrulama (2FA) aktif. Lütfen Google Authenticator uygulamanızdaki 6 haneli kodu giriniz.', 'info');
-                redirect_to(url_for('login_2fa'));
+                $twofaUrl = url_for('login_2fa');
+                if ($wantsJson) {
+                    json_response([
+                        'success' => true,
+                        'status' => '2fa',
+                        'username' => (string)$user['username'],
+                        'redirect_url' => $twofaUrl,
+                        'message' => 'İki adımlı doğrulama ekranına yönlendiriliyorsunuz...',
+                    ], 200);
+                }
+                redirect_to($twofaUrl);
             }
 
             Security::resetSessionPreservingFlashes([
@@ -302,10 +400,17 @@ final class AuthController
             flash("Hoş geldin, Ajan {$user['username']}! Sisteme güvenli bağlantı kuruldu.", 'success');
 
             $nextUrl = $_GET['next'] ?? '';
-            if (is_string($nextUrl) && is_safe_url($nextUrl)) {
-                redirect_to($nextUrl);
+            $targetUrl = (is_string($nextUrl) && is_safe_url($nextUrl)) ? $nextUrl : url_for('dashboard');
+            if ($wantsJson) {
+                json_response([
+                    'success' => true,
+                    'status' => 'authenticated',
+                    'username' => (string)$user['username'],
+                    'redirect_url' => $targetUrl,
+                    'message' => "Hoş geldin, Ajan {$user['username']}! Sisteme güvenli bağlantı kuruldu.",
+                ], 200);
             }
-            redirect_to(url_for('dashboard'));
+            redirect_to($targetUrl);
         }
 
         render_view('login', ['current_user' => null]);

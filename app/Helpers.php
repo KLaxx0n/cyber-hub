@@ -145,6 +145,7 @@ function render_view(string $template, array $vars = [], ?string $layout = 'base
     $title = $vars['title'] ?? 'Siber Güvenlik Eğitim Platformu';
     $extra_head = '';
     $extra_scripts = '';
+    $use_aurora_bg = false;
 
     ob_start();
     require $templateFile;
@@ -288,5 +289,6 @@ function is_json_or_api_request(string $path): bool
 {
     $ct = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
     $accept = strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? ''));
-    return str_starts_with($path, '/api/') || str_contains($ct, 'application/json') || str_contains($accept, 'application/json');
+    $xrw = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? ''));
+    return str_starts_with($path, '/api/') || $xrw === 'xmlhttprequest' || str_contains($ct, 'application/json') || str_contains($accept, 'application/json');
 }

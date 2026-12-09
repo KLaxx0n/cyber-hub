@@ -40,11 +40,17 @@
 </head>
 <body class="flex flex-col min-h-screen text-slate-200">
 
-    <!-- Interactive Cyber Network Background -->
-    <div id="bg-container">
-        <canvas id="cyber-bg-canvas"></canvas>
-    </div>
-    <div class="cyber-overlay"></div>
+    <!-- Interactive Background -->
+    <?php if (!empty($use_aurora_bg)): ?>
+        <canvas id="aurora-bg-canvas" aria-hidden="true"></canvas>
+        <canvas id="aurora-fx-canvas" aria-hidden="true"></canvas>
+        <div id="aurora-vig" aria-hidden="true"></div>
+    <?php else: ?>
+        <div id="bg-container">
+            <canvas id="cyber-bg-canvas"></canvas>
+        </div>
+        <div class="cyber-overlay"></div>
+    <?php endif; ?>
 
     <!-- Top Navigation Bar -->
     <nav class="border-b border-white/10 bg-[#06090f]/85 backdrop-blur-md sticky top-0 z-50">
@@ -232,7 +238,9 @@
 
     <!-- Main JS & Cyber Network JS -->
     <script src="<?= e(url_for('static', ['filename' => 'js/main.js'])) ?>?v=register_fix_php_v1"></script>
+    <?php if (empty($use_aurora_bg)): ?>
     <script src="<?= e(url_for('static', ['filename' => 'js/cyber_bg.js'])) ?>?v=glass_fixed_v1"></script>
+    <?php endif; ?>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const toggleBtn = document.getElementById('mobile-nav-toggle');

@@ -66,6 +66,13 @@ final class Security
         $submitted = (string)($_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRFTOKEN'] ?? ''));
 
         if ($sessionToken === '' || $submitted === '' || !hash_equals($sessionToken, $submitted)) {
+            if (is_json_or_api_request((string)($_SERVER['REQUEST_URI'] ?? ''))) {
+                json_response([
+                    'success' => false,
+                    'message' => 'Güvenlik oturumu yenilendi. Lütfen sayfayı yenileyip tekrar deneyin.',
+                    'reload' => true,
+                ], 400);
+            }
             flash('Güvenlik oturumu yenilendi. Lütfen formu tekrar gönderin.', 'warning');
             if ($fallbackPath !== null && $fallbackPath !== '') {
                 redirect_to($fallbackPath);
