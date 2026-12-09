@@ -49,22 +49,21 @@ def _to_ascii_host(hostname):
 
 def _send_smtp_message(to_email, subject, html_body, plain_body=None, reply_to=None):
     """
-    Türkticaret.Net kurumsal SMTP (mail.nöhü-cyberhub.com.tr / 587 STARTTLS veya 465 SSL)
+    Türkticaret.Net kurumsal SMTP (smtp.turkticaret.net / 587 STARTTLS veya 465 SSL)
     ve standart SMTP sunucuları üzerinden RFC 5322 & IDNA Punycode uyumlu, düşük spam skorlu e-posta gönderir.
     """
-    raw_username = current_app.config.get('MAIL_USERNAME', '').strip()
-    mail_password = current_app.config.get('MAIL_PASSWORD', '').strip()
-    raw_server = current_app.config.get('MAIL_SERVER', 'smtp.example.com').strip()
+    raw_username = (current_app.config.get('MAIL_USERNAME') or 'iletisim@nöhü-cyberhub.com.tr').strip()
+    mail_password = (current_app.config.get('MAIL_PASSWORD') or '').strip()
+    raw_server = (current_app.config.get('MAIL_SERVER') or 'smtp.turkticaret.net').strip()
     mail_port = int(current_app.config.get('MAIL_PORT', 587))
-    use_tls = current_app.config.get('MAIL_USE_TLS', True)
     use_ssl = current_app.config.get('MAIL_USE_SSL', False)
-    sender_name = current_app.config.get('MAIL_SENDER_NAME', 'NÖHÜ Siber Güvenlik Lab').strip()
+    sender_name = (current_app.config.get('MAIL_SENDER_NAME') or 'NÖHÜ Siber Güvenlik Lab').strip()
     raw_sender_email = (current_app.config.get('MAIL_DEFAULT_SENDER') or raw_username).strip()
 
     if not raw_username or not mail_password:
         return False, "SMTP e-posta bilgileri (MAIL_USERNAME / MAIL_PASSWORD) yapılandırılmamış."
 
-    mail_server = _to_ascii_host(raw_server)
+    configured_server = _to_ascii_host(raw_server)
     ascii_username = _to_ascii_email(raw_username)
     sender_email = _to_ascii_email(raw_sender_email)
     ascii_to_email = _to_ascii_email(to_email)
@@ -85,7 +84,15 @@ def _send_smtp_message(to_email, subject, html_body, plain_body=None, reply_to=N
     msg.attach(MIMEText(text_part, 'plain', 'utf-8'))
     msg.attach(MIMEText(html_body, 'html', 'utf-8'))
 
-    # Önce yapılandırılan portu dene (örn: Türkticaret.Net 587 STARTTLS veya 465 SSL), başarısız olursa alternatifi dene
+    # Önce yapılandırılan sunucuyu dene, başarısız olursa Türkticaret.Net kurumsal SMTP sunucularına düş
+    server_candidates = []
+    if configured_server and configured_server.lower() not in ('smtp.example.com', 'example.com'):
+        server_candidates.append(configured_server)
+    for fallback_host in ('smtp.turkticaret.net', 'mail.turkticaret.net'):
+        if fallback_host not in server_candidates:
+            server_candidates.append(fallback_host)
+
+    # Önce yapılandırılan portu dene (587 STARTTLS veya 465 SSL), başarısız olursa alternatifi dene
     attempts = []
     if use_ssl or mail_port == 465:
         attempts.append(('ssl', mail_port))
@@ -100,26 +107,26 @@ def _send_smtp_message(to_email, subject, html_body, plain_body=None, reply_to=N
         login_candidates.append(raw_username)
 
     last_err = None
-    for mode, port in attempts:
-        for login_user in login_candidates:
-            try:
-                if mode == 'ssl':
-                    with smtplib.SMTP_SSL(mail_server, port, timeout=8) as server:
-                        server.ehlo()
-                        server.login(login_user, mail_password)
-                        server.sendmail(sender_email, [ascii_to_email], msg.as_string())
-                        return True, "E-posta başarıyla gönderildi."
-                else:
-                    with smtplib.SMTP(mail_server, port, timeout=8) as server:
-                        server.ehlo()
-                        if use_tls:
+    for mail_server in server_candidates:
+        for mode, port in attempts:
+            for login_user in login_candidates:
+                try:
+                    if mode == 'ssl':
+                        with smtplib.SMTP_SSL(mail_server, port, timeout=8) as server:
+                            server.ehlo()
+                            server.login(login_user, mail_password)
+                            server.sendmail(sender_email, [ascii_to_email], msg.as_string())
+                            return True, "E-posta başarıyla gönderildi."
+                    else:
+                        with smtplib.SMTP(mail_server, port, timeout=8) as server:
+                            server.ehlo()
                             server.starttls()
                             server.ehlo()
-                        server.login(login_user, mail_password)
-                        server.sendmail(sender_email, [ascii_to_email], msg.as_string())
-                        return True, "E-posta başarıyla gönderildi."
-            except Exception as err:
-                last_err = err
+                            server.login(login_user, mail_password)
+                            server.sendmail(sender_email, [ascii_to_email], msg.as_string())
+                            return True, "E-posta başarıyla gönderildi."
+                except Exception as err:
+                    last_err = err
 
     return False, str(last_err)
 
