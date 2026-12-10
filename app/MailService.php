@@ -330,7 +330,7 @@ final class MailService
                 'User-Agent: NOHU-CyberHub/1.0',
             ],
             CURLOPT_POSTFIELDS => json_encode([
-                'sender' => ['name' => 'NÖHÜ Siber Lab', 'email' => 'iletisim@xn--nh-cyberhub-rfb3f.com.tr'],
+                'sender' => ['name' => 'iletisim@nöhü-cyberhub.com.tr', 'email' => 'iletisim@xn--nh-cyberhub-rfb3f.com.tr'],
                 'to' => [['email' => $asciiTo, 'name' => $username ?: $toEmail]],
                 'subject' => $subject,
                 'htmlContent' => $htmlBody,
@@ -519,7 +519,7 @@ final class MailService
             $domain = str_contains($asciiUser, '@') ? explode('@', $asciiUser, 2)[1] : 'localhost';
             $msgId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
             $encodedSubj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-            $fromHeader = '=?UTF-8?B?' . base64_encode('NÖHÜ Siber Güvenlik Lab') . '?= <' . $asciiUser . '>';
+            $fromHeader = '=?UTF-8?B?' . base64_encode($user) . '?= <' . $asciiUser . '>';
             $headers = [
                 'Date: ' . date(DATE_RFC2822),
                 'Message-ID: ' . $msgId,
