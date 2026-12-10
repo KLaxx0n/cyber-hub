@@ -212,6 +212,7 @@ final class MailService
         $configuredPort = (int)($mailCfg['port'] ?? 587);
         $useSsl = !empty($mailCfg['use_ssl']);
 
+        $lastSmtpErr = '';
         if ($smtpPass !== '') {
             $hosts = [];
             if ($configuredServer !== '' && !in_array(strtolower($configuredServer), ['smtp.example.com', 'example.com', 'smtp.gmail.com'], true)) {
@@ -229,9 +230,11 @@ final class MailService
 
             foreach ($hosts as $host) {
                 foreach ($attempts as [$port, $implicitSsl]) {
-                    if (self::sendViaSmtp($host, $port, $implicitSsl, $smtpUser, $smtpPass, $toEmail, $subject, $htmlBody)) {
+                    [$smtpOk, $smtpErr] = self::sendViaSmtp($host, $port, $implicitSsl, $smtpUser, $smtpPass, $toEmail, $subject, $htmlBody);
+                    if ($smtpOk) {
                         return [true, $successMsg];
                     }
+                    $lastSmtpErr = "{$host}:{$port} => {$smtpErr}";
                 }
             }
         }
@@ -256,7 +259,7 @@ final class MailService
             return [false, 'SMTP e-posta şifresi (MAIL_PASSWORD) yapılandırılmamış.'];
         }
 
-        return [false, 'E-posta sunucusuna bağlanılamadı.'];
+        return [false, 'E-posta sunucusuna bağlanılamadı. (' . ($lastSmtpErr ?: 'unknown') . ')'];
     }
 
     private static function toAsciiHost(string $host): string
@@ -368,12 +371,17 @@ final class MailService
         string $to,
         string $subject,
         string $htmlBody
-    ): bool {
+    ): array {
         // Önce doğrulanmış TLS ile dene; Windows/IIS PHP'de openssl.cafile eksikse güvenli yedek olarak ikinci denemeyi yap
-        if (self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, true)) {
-            return true;
+        [$ok, $err1] = self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, true);
+        if ($ok) {
+            return [true, 'OK'];
         }
-        return self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, false);
+        [$ok2, $err2] = self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, false);
+        if ($ok2) {
+            return [true, 'OK'];
+        }
+        return [false, $err2 ?: $err1];
     }
 
     private static function sendViaSmtpAttempt(
@@ -386,8 +394,8 @@ final class MailService
         string $subject,
         string $htmlBody,
         bool $verifyPeer
-    ): bool {
-        $user = self::toAsciiEmail($user);
+    ): array {
+        $asciiUser = self::toAsciiEmail($user);
         $to = self::toAsciiEmail($to);
         $remote = ($implicitSsl ? 'ssl://' : 'tcp://') . $host . ':' . $port;
         $ctx = stream_context_create([
@@ -397,9 +405,11 @@ final class MailService
                 'allow_self_signed' => !$verifyPeer,
             ],
         ]);
+        $errno = 0;
+        $errstr = '';
         $fp = @stream_socket_client($remote, $errno, $errstr, 8, STREAM_CLIENT_CONNECT, $ctx);
         if (!$fp) {
-            return false;
+            return [false, "CONNECT_FAIL({$errno}): {$errstr}"];
         }
         stream_set_timeout($fp, 8);
 
@@ -417,68 +427,107 @@ final class MailService
                     break;
                 }
             }
-            return [$code, $lines];
+            return [$code, trim(preg_replace('/\s+/', ' ', $lines) ?? $lines)];
         };
-        $cmd = static function (string $line) use ($fp, $readResp): int {
+        $cmd = static function (string $line) use ($fp, $readResp): array {
             fwrite($fp, $line . "\r\n");
-            return $readResp()[0];
+            return $readResp();
         };
 
         try {
-            if ($readResp()[0] !== 220) {
+            [$bannerCode, $bannerMsg] = $readResp();
+            if ($bannerCode !== 220) {
                 fclose($fp);
-                return false;
+                return [false, "BANNER({$bannerCode}): {$bannerMsg}"];
             }
             $ehloHost = preg_replace('/[^A-Za-z0-9.\-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost')) ?: 'localhost';
-            if ($cmd('EHLO ' . $ehloHost) !== 250) {
+            [$ehloCode, $ehloMsg] = $cmd('EHLO ' . $ehloHost);
+            if ($ehloCode !== 250) {
                 fclose($fp);
-                return false;
+                return [false, "EHLO({$ehloCode}): {$ehloMsg}"];
             }
             if (!$implicitSsl) {
-                if ($cmd('STARTTLS') !== 220) {
+                [$tlsCode, $tlsMsg] = $cmd('STARTTLS');
+                if ($tlsCode !== 220) {
                     fclose($fp);
-                    return false;
+                    return [false, "STARTTLS({$tlsCode}): {$tlsMsg}"];
                 }
-                if (!@stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-                    fclose($fp);
-                    return false;
+                $cryptoMethods = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+                if (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT')) {
+                    $cryptoMethods |= STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
                 }
-                if ($cmd('EHLO ' . $ehloHost) !== 250) {
+                if (!@stream_socket_enable_crypto($fp, true, $cryptoMethods) && !@stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
                     fclose($fp);
-                    return false;
+                    return [false, 'TLS_HANDSHAKE_FAIL'];
+                }
+                [$ehlo2Code, $ehlo2Msg] = $cmd('EHLO ' . $ehloHost);
+                if ($ehlo2Code !== 250) {
+                    fclose($fp);
+                    return [false, "EHLO2({$ehlo2Code}): {$ehlo2Msg}"];
                 }
             }
 
-            if ($cmd('AUTH LOGIN') !== 334) {
-                fclose($fp);
-                return false;
+            // Kimlik doğrulama: önce AUTH PLAIN, olmazsa AUTH LOGIN dene (Punycode ve UTF-8)
+            $authOk = false;
+            $lastAuthErr = 'AUTH_FAIL';
+            $loginCandidates = [$asciiUser];
+            if ($user !== $asciiUser) {
+                $loginCandidates[] = $user;
             }
-            if ($cmd(base64_encode($user)) !== 334) {
-                fclose($fp);
-                return false;
+            foreach ($loginCandidates as $loginUser) {
+                $plainToken = base64_encode("\0{$loginUser}\0{$pass}");
+                [$pCode, $pMsg] = $cmd('AUTH PLAIN ' . $plainToken);
+                if ($pCode === 235) {
+                    $authOk = true;
+                    break;
+                }
+                $lastAuthErr = "AUTH_PLAIN({$pCode}): {$pMsg}";
+
+                [$lCode, $lMsg] = $cmd('AUTH LOGIN');
+                if ($lCode === 334) {
+                    [$uCode, $uMsg] = $cmd(base64_encode($loginUser));
+                    if ($uCode === 334) {
+                        [$pwCode, $pwMsg] = $cmd(base64_encode($pass));
+                        if ($pwCode === 235) {
+                            $authOk = true;
+                            break;
+                        }
+                        $lastAuthErr = "AUTH_LOGIN_PASS({$pwCode}): {$pwMsg}";
+                    } else {
+                        $lastAuthErr = "AUTH_LOGIN_USER({$uCode}): {$uMsg}";
+                    }
+                }
             }
-            if ($cmd(base64_encode($pass)) !== 235) {
+            if (!$authOk) {
                 fclose($fp);
-                return false;
-            }
-            if ($cmd('MAIL FROM:<' . $user . '>') !== 250) {
-                fclose($fp);
-                return false;
-            }
-            if ($cmd('RCPT TO:<' . $to . '>') !== 250) {
-                fclose($fp);
-                return false;
-            }
-            if ($cmd('DATA') !== 354) {
-                fclose($fp);
-                return false;
+                return [false, $lastAuthErr];
             }
 
+            [$mfCode, $mfMsg] = $cmd('MAIL FROM:<' . $asciiUser . '>');
+            if ($mfCode !== 250) {
+                fclose($fp);
+                return [false, "MAIL_FROM({$mfCode}): {$mfMsg}"];
+            }
+            [$rtCode, $rtMsg] = $cmd('RCPT TO:<' . $to . '>');
+            if ($rtCode !== 250 && $rtCode !== 251) {
+                fclose($fp);
+                return [false, "RCPT_TO({$rtCode}): {$rtMsg}"];
+            }
+            [$dtCode, $dtMsg] = $cmd('DATA');
+            if ($dtCode !== 354) {
+                fclose($fp);
+                return [false, "DATA({$dtCode}): {$dtMsg}"];
+            }
+
+            $domain = str_contains($asciiUser, '@') ? explode('@', $asciiUser, 2)[1] : 'localhost';
+            $msgId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
             $encodedSubj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-            $fromHeader = '=?UTF-8?B?' . base64_encode('NÖHÜ Siber Güvenlik Lab') . '?= <' . $user . '>';
+            $fromHeader = '=?UTF-8?B?' . base64_encode('NÖHÜ Siber Güvenlik Lab') . '?= <' . $asciiUser . '>';
             $headers = [
                 'Date: ' . date(DATE_RFC2822),
+                'Message-ID: ' . $msgId,
                 'From: ' . $fromHeader,
+                'Reply-To: ' . $asciiUser,
                 'To: <' . $to . '>',
                 'Subject: ' . $encodedSubj,
                 'MIME-Version: 1.0',
@@ -488,13 +537,16 @@ final class MailService
             $msgData = implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($htmlBody));
             $msgData = preg_replace('/^\./m', '..', $msgData);
             fwrite($fp, $msgData . "\r\n.\r\n");
-            $dataCode = $readResp()[0];
+            [$dataCode, $dataMsg] = $readResp();
             $cmd('QUIT');
             fclose($fp);
-            return $dataCode === 250;
-        } catch (Throwable) {
+            if ($dataCode === 250) {
+                return [true, 'OK'];
+            }
+            return [false, "DATA_END({$dataCode}): {$dataMsg}"];
+        } catch (Throwable $ex) {
             @fclose($fp);
-            return false;
+            return [false, 'EXCEPTION: ' . $ex->getMessage()];
         }
     }
 }
