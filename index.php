@@ -137,6 +137,9 @@ switch ($path) {
     case '/admin':
         AdminController::panel($pdo);
         break;
+    case '/admin/mail-test':
+        AdminController::mailTest($pdo, $config);
+        break;
     case '/red-team':
         LabController::teamLabs($pdo, 'red_team', 'red_team');
         break;

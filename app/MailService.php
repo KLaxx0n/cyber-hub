@@ -199,26 +199,63 @@ final class MailService
         return self::dispatch($config['mail'], $targetEmail, 'CyberHub Admin', $subject, $htmlBody, 'Geri bildirim e-postası gönderildi.');
     }
 
+    /** Son gönderim denemesinin adım adım sonuçları (tanı için). */
+    private static array $lastTrail = [];
+
+    public static function lastTrail(): array
+    {
+        return self::$lastTrail;
+    }
+
+    private static function logFailure(array $mailCfg, string $toEmail, string $summary): void
+    {
+        $line = '[' . gmdate('Y-m-d H:i:s') . " UTC] to={$toEmail} :: {$summary} :: " . implode(' | ', self::$lastTrail);
+        error_log('[CyberHub Mail] ' . $line);
+        $dir = (string)($mailCfg['log_dir'] ?? (dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage'));
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        @file_put_contents($dir . DIRECTORY_SEPARATOR . 'mail_errors.log', $line . "\n", FILE_APPEND | LOCK_EX);
+    }
+
     private static function dispatch(array $mailCfg, string $toEmail, string $username, string $subject, string $htmlBody, string $successMsg): array
     {
+        self::$lastTrail = [];
+        // Tüm SMTP denemeleri bitmeden PHP'nin 30 sn sınırına takılıp sayfanın çökmesini önle
+        @set_time_limit(90);
+        $startedAt = microtime(true);
+        $budgetSeconds = 25.0;
+
         // 1. Öncelik: Kurumsal SMTP (iletisim@nöhü-cyberhub.com.tr / smtp.turkticaret.net)
         $smtpUser = trim((string)($mailCfg['username'] ?? ''));
         if ($smtpUser === '') {
             $smtpUser = 'iletisim@nöhü-cyberhub.com.tr';
         }
-        $smtpPass = trim((string)($mailCfg['password'] ?? ''));
+        $smtpPass = (string)($mailCfg['password'] ?? '');
+        if (trim($smtpPass) === '') {
+            $envPass = getenv('MAIL_PASSWORD');
+            $smtpPass = is_string($envPass) ? $envPass : '';
+        }
         $rawServer = trim((string)($mailCfg['server'] ?? ''));
         $configuredServer = self::toAsciiHost($rawServer);
         $configuredPort = (int)($mailCfg['port'] ?? 587);
         $useSsl = !empty($mailCfg['use_ssl']);
+        $asciiUser = self::toAsciiEmail($smtpUser);
+        $userDomain = str_contains($asciiUser, '@') ? explode('@', $asciiUser, 2)[1] : '';
 
         $lastSmtpErr = '';
-        if ($smtpPass !== '') {
+        if (trim($smtpPass) !== '') {
             $hosts = [];
             if ($configuredServer !== '' && !in_array(strtolower($configuredServer), ['smtp.example.com', 'example.com', 'smtp.gmail.com'], true)) {
                 $hosts[] = $configuredServer;
             }
-            foreach (['smtp.turkticaret.net', 'mail.turkticaret.net'] as $fallbackHost) {
+            // Paylaşımlı hostingte dış SMTP portları çoğu zaman kapalıdır; sunucunun kendi mail servisi (localhost / mail.alanadı) çalışır
+            $fallbacks = ['smtp.turkticaret.net', 'localhost'];
+            if ($userDomain !== '') {
+                $fallbacks[] = 'mail.' . $userDomain;
+            }
+            $fallbacks[] = 'mail.turkticaret.net';
+            foreach ($fallbacks as $fallbackHost) {
                 if (!in_array($fallbackHost, $hosts, true)) {
                     $hosts[] = $fallbackHost;
                 }
@@ -234,22 +271,33 @@ final class MailService
                     break;
                 }
                 foreach ($attempts as [$port, $implicitSsl]) {
+                    if ((microtime(true) - $startedAt) > $budgetSeconds) {
+                        self::$lastTrail[] = 'SMTP süre sınırı aşıldı, diğer yöntemlere geçiliyor';
+                        $stopRetries = true;
+                        break;
+                    }
                     [$smtpOk, $smtpErr, $fatalAuthOrPolicy] = self::sendViaSmtp($host, $port, $implicitSsl, $smtpUser, $smtpPass, $toEmail, $subject, $htmlBody);
                     if ($smtpOk) {
+                        self::$lastTrail[] = "{$host}:{$port} => OK";
                         return [true, $successMsg];
                     }
                     $lastSmtpErr = "{$host}:{$port} => {$smtpErr}";
+                    self::$lastTrail[] = $lastSmtpErr;
                     if ($fatalAuthOrPolicy) {
+                        // Yanlış şifre / reddedilen gönderici: aynı hesapla başka sunucuları denemek anlamsız
                         $stopRetries = true;
                         break;
                     }
                 }
             }
+        } else {
+            self::$lastTrail[] = 'SMTP atlandı: mail şifresi (config.php mail.password / MAIL_PASSWORD) boş';
         }
 
         // 2. Yedek: Brevo REST API
         if (!empty($mailCfg['brevo_api_key'])) {
             [$ok, $msg] = self::sendViaBrevo($mailCfg['brevo_api_key'], $toEmail, $username, $subject, $htmlBody, $successMsg);
+            self::$lastTrail[] = 'Brevo => ' . ($ok ? 'OK' : $msg);
             if ($ok) {
                 return [true, $msg];
             }
@@ -258,16 +306,50 @@ final class MailService
         // 3. Yedek: Resend REST API
         if (!empty($mailCfg['resend_api_key'])) {
             [$ok, $msg] = self::sendViaResend($mailCfg['resend_api_key'], $toEmail, $subject, $htmlBody, $successMsg);
+            self::$lastTrail[] = 'Resend => ' . ($ok ? 'OK' : $msg);
             if ($ok) {
                 return [true, $msg];
             }
         }
 
-        if ($smtpPass === '') {
-            return [false, 'SMTP e-posta şifresi (MAIL_PASSWORD) yapılandırılmamış.'];
+        // 4. Son çare: hostingin kendi PHP mail() / sendmail servisi
+        if (empty($mailCfg['disable_php_mail']) && function_exists('mail')) {
+            $ok = self::sendViaPhpMail($asciiUser, $smtpUser, $toEmail, $subject, $htmlBody);
+            self::$lastTrail[] = 'PHP mail() => ' . ($ok ? 'OK' : 'başarısız');
+            if ($ok) {
+                return [true, $successMsg];
+            }
         }
 
-        return [false, 'E-posta sunucusuna bağlanılamadı. (' . ($lastSmtpErr ?: 'unknown') . ')'];
+        $summary = trim($smtpPass) === ''
+            ? 'SMTP e-posta şifresi (MAIL_PASSWORD) yapılandırılmamış.'
+            : 'E-posta sunucusuna bağlanılamadı. (' . ($lastSmtpErr ?: 'unknown') . ')';
+        self::logFailure($mailCfg, $toEmail, $summary);
+        return [false, $summary];
+    }
+
+    private static function sendViaPhpMail(string $asciiFrom, string $displayFrom, string $toEmail, string $subject, string $htmlBody): bool
+    {
+        $to = self::toAsciiEmail($toEmail);
+        $headers = implode("\r\n", [
+            'MIME-Version: 1.0',
+            'Content-Type: text/html; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+            'From: =?UTF-8?B?' . base64_encode($displayFrom) . '?= <' . $asciiFrom . '>',
+            'Reply-To: ' . $asciiFrom,
+        ]);
+        $encodedSubj = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+        $params = preg_match('/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+$/', $asciiFrom) ? '-f' . $asciiFrom : '';
+        return @mail($to, $encodedSubj, chunk_split(base64_encode($htmlBody)), $headers, $params);
+    }
+
+    /** Süper yönetici tanı sayfası için: test maili gönderir ve tüm adımları döndürür. */
+    public static function sendTestEmail(array $config, string $toEmail): array
+    {
+        $subject = 'NÖHÜ CyberHub - Mail test (' . gmdate('H:i:s') . ' UTC)';
+        $body = '<p>Bu bir test mesajıdır. Bu maili aldıysanız doğrulama kodları da gönderilebilir.</p>';
+        [$ok, $msg] = self::dispatch($config['mail'] ?? [], $toEmail, 'Admin', $subject, $body, 'Test maili gönderildi.');
+        return [$ok, $msg, self::$lastTrail];
     }
 
     private static function toAsciiHost(string $host): string
@@ -385,7 +467,7 @@ final class MailService
         if ($ok) {
             return [true, 'OK', false];
         }
-        if ($fatal1 || (!str_starts_with($err1, 'CONNECT_FAIL') && !str_starts_with($err1, 'TLS_HANDSHAKE_FAIL'))) {
+        if ($fatal1 || !(str_starts_with($err1, 'TLS_HANDSHAKE_FAIL') || (str_starts_with($err1, 'CONNECT_FAIL') && $implicitSsl))) {
             return [false, $err1, $fatal1];
         }
         return self::sendViaSmtpAttempt($host, $port, $implicitSsl, $user, $pass, $to, $subject, $htmlBody, false);

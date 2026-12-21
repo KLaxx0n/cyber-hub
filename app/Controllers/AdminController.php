@@ -266,4 +266,30 @@ final class AdminController
         }
         redirect_to(url_for('admin_panel'));
     }
+
+    /** Süper yönetici: doğrulama mailinin neden gitmediğini görmek için test maili gönderir. */
+    public static function mailTest(PDO $pdo, array $config): void
+    {
+        $currentUser = AuthGuard::requireSuperadmin($pdo);
+        $mailCfg = $config['mail'] ?? [];
+        $envPass = getenv('MAIL_PASSWORD');
+        $status = [
+            'server' => (string)($mailCfg['server'] ?? '(boş)'),
+            'port' => (string)($mailCfg['port'] ?? '(boş)'),
+            'username' => (string)($mailCfg['username'] ?? '(boş → iletisim@nöhü-cyberhub.com.tr)'),
+            'password_set' => trim((string)($mailCfg['password'] ?? '')) !== '' || (is_string($envPass) && trim($envPass) !== ''),
+        ];
+        $result = null;
+        $to = (string)($currentUser['email'] ?? '');
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            Security::verifyCsrfOrRedirect('/admin/mail-test');
+            $to = strtolower(trim((string)($_POST['to'] ?? $to)));
+            if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                flash('Geçerli bir e-posta adresi giriniz.', 'danger');
+            } else {
+                $result = MailService::sendTestEmail($config, $to);
+            }
+        }
+        render_view('admin_mail_test', ['status' => $status, 'result' => $result, 'to' => $to, 'current_user' => $currentUser]);
+    }
 }
