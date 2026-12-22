@@ -15,7 +15,7 @@ $teamTheme = [
     'start_icon' => 'fa-solid fa-shield-halved',
     'soon_icon_box' => 'bg-blue-950/80 border border-blue-800/80 text-sky-400',
     'soon_icon' => 'fa-solid fa-shield-halved',
-    'soon_desc' => 'Diğer dijital adli bilişim (DFIR), PCAP ağ trafiği analizi ve güvenlik duvarı savunma laboratuvarları şu anda modül liderleri tarafından hazırlanmaktadır.',
+    'soon_desc' => 'Diğer dijital adli bilişim (DFIR), zararlı yazılım analizi ve güvenlik duvarı savunma laboratuvarları şu anda modül liderleri tarafından hazırlanmaktadır.',
     'soon_clock_color' => 'text-sky-400',
 ];
 ?>

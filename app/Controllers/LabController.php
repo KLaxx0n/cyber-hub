@@ -258,6 +258,40 @@ final class LabController
         self::sendDownloadFile($filePath, $filename, 'text/plain; charset=UTF-8');
     }
 
+    public static function blueWireshark1Target(PDO $pdo, array $config): void
+    {
+        self::checkTargetAccess($pdo, 'blue-wireshark-1', 'blue_team', '/lab/blue-wireshark-1/target');
+        $packetsFile = $config['base_dir'] . DIRECTORY_SEPARATOR . 'lab_assets' . DIRECTORY_SEPARATOR . 'blue_wireshark' . DIRECTORY_SEPARATOR . 'network_packets.json';
+        $packets = [];
+        if (is_file($packetsFile)) {
+            $raw = file_get_contents($packetsFile);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    $packets = $decoded;
+                }
+            }
+        }
+        render_view('labs/blue_wireshark_1_target', [
+            'packets' => $packets,
+        ], null);
+    }
+
+    public static function blueWireshark1Download(PDO $pdo, array $config, string $filename): void
+    {
+        if (!in_array($filename, ['office_network_dump.pcap', 'paket_ozeti.txt', 'network_packets.json'], true)) {
+            json_response(['success' => false, 'message' => 'Dosya bulunamadı.'], 404);
+        }
+        self::checkTargetAccess($pdo, 'blue-wireshark-1', 'blue_team', '/lab/blue-wireshark-1/download/' . $filename);
+        $filePath = $config['base_dir'] . DIRECTORY_SEPARATOR . 'lab_assets' . DIRECTORY_SEPARATOR . 'blue_wireshark' . DIRECTORY_SEPARATOR . $filename;
+        $mime = match ($filename) {
+            'office_network_dump.pcap' => 'application/vnd.tcpdump.pcap',
+            'network_packets.json' => 'application/json; charset=UTF-8',
+            default => 'text/plain; charset=UTF-8',
+        };
+        self::sendDownloadFile($filePath, $filename, $mime);
+    }
+
     private static function sendDownloadFile(string $path, string $downloadName, string $mime): never
     {
         if (!is_file($path)) {

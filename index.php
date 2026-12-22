@@ -161,6 +161,9 @@ switch ($path) {
     case '/lab/blue-soc-olay-1/target':
         LabController::blueSocOlay1Target($pdo, $config);
         break;
+    case '/lab/blue-wireshark-1/target':
+        LabController::blueWireshark1Target($pdo, $config);
+        break;
     case '/leaderboard':
         MainController::leaderboard($pdo);
         break;
@@ -196,6 +199,8 @@ switch ($path) {
 // Dynamic parameterized routes
 if (preg_match('#^/lab/blue-soc-olay-1/download/([^/]+)$#', $path, $m)) {
     LabController::blueSocOlay1Download($pdo, $config, rawurldecode($m[1]));
+} elseif (preg_match('#^/lab/blue-wireshark-1/download/([^/]+)$#', $path, $m)) {
+    LabController::blueWireshark1Download($pdo, $config, rawurldecode($m[1]));
 } elseif (preg_match('#^/lab/([^/]+)$#', $path, $m)) {
     LabController::labDetail($pdo, rawurldecode($m[1]));
 } elseif (preg_match('#^/api/lab-task-submit/([^/]+)$#', $path, $m) && $_SERVER['REQUEST_METHOD'] === 'POST') {

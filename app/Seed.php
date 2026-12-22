@@ -42,6 +42,37 @@ final class Seed
         } catch (Throwable $e) {
         }
 
+        // Ensure Mini-Wireshark (blue-wireshark-1) lab exists even on already-seeded production DBs
+        try {
+            $wsCheck = $pdo->prepare('SELECT id FROM labs WHERE slug = ? LIMIT 1');
+            $wsCheck->execute(['blue-wireshark-1']);
+            if (!$wsCheck->fetchColumn()) {
+                $insWs = $pdo->prepare('
+                    INSERT INTO labs (slug, title, category, sub_category, difficulty, points, time_limit_sec, description, scenario, instructions, hint, hint1, hint2, flag, lab_type, is_published)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ');
+                $insWs->execute([
+                    'blue-wireshark-1',
+                    'Ağ Trafiği ve Paket Analizi (Mini-Wireshark)',
+                    'blue_team',
+                    'Ağ Güvenliği & Paket Analizi',
+                    'Kolay',
+                    100,
+                    900,
+                    'Gerçek bir ağ trafiği dökümünü (PCAP) inceleyerek açık metin parolaları, şüpheli DNS sorgularını, port taramalarını, gizli veri sızıntılarını ve ARP zehirlenmesini tespit edin.',
+                    'Şirket ağında olağandışı hareketlilik şüphesiyle ağ trafiği izlemeye alınmıştır. İnceleme için yakalanan ağ paketleri Mini-Wireshark analiz konsoluna aktarılmıştır.',
+                    'Mini-Wireshark Paket İnceleme Konsolunu yeni sekmede açın. Paketleri listeleyin, protokol filtrelerini (HTTP, DNS, TCP, ARP) kullanarak inceleyin ve 5 soruşturma görevini tamamlayın.',
+                    'Filtre çubuğuna protokol adlarını (http, dns, syn, arp) yazarak ilgili paketleri kolayca filtreleyebilirsiniz.',
+                    'Açık metin parola için 6 nolu HTTP POST paketine, C2 için 8 nolu DNS paketine, port taraması için 10-13 nolu SYN paketlerine bakın.',
+                    'Kritik İpucu (-10 Puan): Parola MaviTakim2026!, DNS c2-stealth-updater.darkweb-leak.xyz, IP 192.168.1.88, Flag FLAG{Agi_Izleyen_Kazanir_2026}, Sahte MAC 00:0c:29:88:fe:99.',
+                    'FLAG{blue_wireshark_packet_analysis_completed}',
+                    'multi_task',
+                    1,
+                ]);
+            }
+        } catch (Throwable $e) {
+        }
+
         $markerFile = $markerDir !== '' ? ($markerDir . DIRECTORY_SEPARATOR . '.seeded') : '';
         $markerFileV2 = $markerDir !== '' ? ($markerDir . DIRECTORY_SEPARATOR . '.seeded_v2') : '';
         if (!$force && (($markerFile !== '' && is_file($markerFile)) || ($markerFileV2 !== '' && is_file($markerFileV2)))) {
@@ -188,6 +219,24 @@ final class Seed
                 'hint1' => 'SOC Konsolunda hızlı filtreleme çiplerini kullanın: access.log içinde 404 yanıtları üreten IP adresini bulun, ardından aynı IP için auth.log üzerinde "Accepted password" ve "sudo" satırlarını arayın.',
                 'hint2' => 'Kritik İpucu (-10 Puan): Task 1 için 185.220.101.47, Task 2 için deploy_svc, Task 3 için sys_health.php, Task 4 için prod_users_dump_2026.sql.gz, Task 5 için auth.log sudo satırındaki Base64 kodunu SOC Base64 Çözücü ile çözün.',
                 'flag' => 'FLAG{blue_soc_olay_1_multi_task_completed}',
+                'lab_type' => 'multi_task',
+                'is_published' => 1,
+            ],
+            [
+                'slug' => 'blue-wireshark-1',
+                'title' => 'Ağ Trafiği ve Paket Analizi (Mini-Wireshark)',
+                'category' => 'blue_team',
+                'sub_category' => 'Ağ Güvenliği & Paket Analizi',
+                'difficulty' => 'Kolay',
+                'points' => 100,
+                'time_limit_sec' => 900,
+                'description' => 'Gerçek bir ağ trafiği dökümünü (PCAP) inceleyerek açık metin parolaları, şüpheli DNS sorgularını, port taramalarını, gizli veri sızıntılarını ve ARP zehirlenmesini tespit edin.',
+                'scenario' => 'Şirket ağında olağandışı hareketlilik şüphesiyle ağ trafiği izlemeye alınmıştır. İnceleme için yakalanan ağ paketleri Mini-Wireshark analiz konsoluna aktarılmıştır.',
+                'instructions' => 'Mini-Wireshark Paket İnceleme Konsolunu yeni sekmede açın. Paketleri listeleyin, protokol filtrelerini (HTTP, DNS, TCP, ARP) kullanarak inceleyin ve 5 soruşturma görevini tamamlayın.',
+                'hint' => 'Filtre çubuğuna protokol adlarını (http, dns, syn, arp) yazarak ilgili paketleri kolayca filtreleyebilirsiniz.',
+                'hint1' => 'Açık metin parola için 6 nolu HTTP POST paketine, C2 için 8 nolu DNS paketine, port taraması için 10-13 nolu SYN paketlerine bakın.',
+                'hint2' => 'Kritik İpucu (-10 Puan): Parola MaviTakim2026!, DNS c2-stealth-updater.darkweb-leak.xyz, IP 192.168.1.88, Flag FLAG{Agi_Izleyen_Kazanir_2026}, Sahte MAC 00:0c:29:88:fe:99.',
+                'flag' => 'FLAG{blue_wireshark_packet_analysis_completed}',
                 'lab_type' => 'multi_task',
                 'is_published' => 1,
             ],

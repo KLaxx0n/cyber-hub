@@ -47,6 +47,7 @@ function url_for(string $endpoint, array $params = []): string
         'ohsint_2_target' => '/lab/red-ohsint-2/target',
         'hayalet_kapi_3_target' => '/lab/red-hayalet-kapi-3/target',
         'blue_soc_olay_1_target' => '/lab/blue-soc-olay-1/target',
+        'blue_wireshark_1_target' => '/lab/blue-wireshark-1/target',
         'leaderboard' => '/leaderboard',
         'events_page' => '/events',
         'admin_add_event' => '/admin/event/add',
@@ -64,6 +65,9 @@ function url_for(string $endpoint, array $params = []): string
         unset($params['slug']);
     } elseif ($endpoint === 'blue_soc_olay_1_download' && isset($params['filename'])) {
         $path = '/lab/blue-soc-olay-1/download/' . rawurlencode((string)$params['filename']);
+        unset($params['filename']);
+    } elseif ($endpoint === 'blue_wireshark_1_download' && isset($params['filename'])) {
+        $path = '/lab/blue-wireshark-1/download/' . rawurlencode((string)$params['filename']);
         unset($params['filename']);
     } elseif (in_array($endpoint, ['admin_set_team', 'admin_verify_user', 'admin_delete_user', 'admin_toggle_suspend', 'admin_set_role', 'admin_adjust_score', 'admin_toggle_leader'], true) && isset($params['user_id'])) {
         $map = [
