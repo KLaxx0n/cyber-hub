@@ -239,15 +239,29 @@ $labType = (string)($lab['lab_type'] ?? 'standard');
         </div>
 
         <!-- Right 1 Col -->
+        <?php
+            $labCat = (string)($lab['category'] ?? 'red_team');
+            $isBlueCat = $labCat === 'blue_team';
+            $isPurpleCat = $labCat === 'purple_team';
+            $flagPanelIcon = $isBlueCat ? 'fa-solid fa-shield-halved text-sky-400' : ($isPurpleCat ? 'fa-solid fa-bolt text-purple-400' : 'fa-solid fa-flag text-red-500');
+            $flagPanelTitle = $isBlueCat ? 'Kanıt & Bayrak Teslimi' : ($isPurpleCat ? 'Bayrak Doğrulama' : 'Bayrak Avı (Flag Hunting)');
+            $flagCodeClass = $isBlueCat ? 'text-sky-400' : ($isPurpleCat ? 'text-purple-400' : 'text-red-400');
+            $flagBtnClass = $isBlueCat
+                ? 'from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 shadow-sky-900/30'
+                : ($isPurpleCat
+                    ? 'from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-purple-900/30'
+                    : 'from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-red-900/30');
+            $flagBtnLabel = $isBlueCat ? 'Kanıtı / Bayrağı Doğrula' : 'Bayrağı Gönder';
+        ?>
         <div class="space-y-6">
             <div class="cyber-card p-6 border-slate-700 sticky top-20">
                 <div class="flex items-center space-x-2 text-white font-bold mb-4 font-mono">
-                    <i class="fa-solid fa-flag text-red-500 text-lg"></i>
-                    <h3 class="text-base">Bayrak Avı (Flag Hunting)</h3>
+                    <i class="<?= $flagPanelIcon ?> text-lg"></i>
+                    <h3 class="text-base"><?= e($flagPanelTitle) ?></h3>
                 </div>
 
                 <p class="text-xs text-slate-400 mb-4 leading-relaxed">
-                    Laboratuvarı çözdükten sonra elde ettiğiniz <span class="text-red-400 font-mono">FLAG{...}</span> formatındaki bayrağı buraya giriniz.
+                    Laboratuvarı çözdükten sonra elde ettiğiniz <span class="<?= $flagCodeClass ?> font-mono">FLAG{...}</span> formatındaki bayrağı buraya giriniz.
                 </p>
 
                 <div id="flag-feedback" class="hidden p-3.5 rounded-lg border text-xs font-mono mb-4"></div>
@@ -260,8 +274,8 @@ $labType = (string)($lab['lab_type'] ?? 'standard');
                             class="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white font-mono focus:outline-none focus:border-cyan-500 transition-colors">
                     </div>
 
-                    <button type="submit" id="flag-submit-btn" class="w-full py-2.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-mono font-bold text-xs shadow-md shadow-red-900/30 transition-all">
-                        <i class="fa-solid fa-paper-plane mr-2"></i>Bayrağı Gönder
+                    <button type="submit" id="flag-submit-btn" class="w-full py-2.5 rounded-lg bg-gradient-to-r <?= $flagBtnClass ?> text-white font-mono font-bold text-xs shadow-md transition-all cursor-pointer">
+                        <i class="fa-solid fa-paper-plane mr-2"></i><?= e($flagBtnLabel) ?>
                     </button>
                 </form>
 
