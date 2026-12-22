@@ -11,6 +11,17 @@ final class Seed
         } catch (Throwable $e) {
         }
 
+        // Fix mismatched attacker IP / flag prefix in blue-log-analysis hint2 on existing DBs
+        try {
+            $fixLogHint = $pdo->prepare('UPDATE labs SET hint2 = ? WHERE slug = ? AND hint2 LIKE ?');
+            $fixLogHint->execute([
+                'Kritik İpucu (-10 Puan): 45.33.32.156 IP adresi Gobuster ile tarama yapmış ve /admin-secret-backup.zip dosyasını başarıyla indirmiştir. İndirme logunda FLAG{blu3_l0g...} yer almaktadır.',
+                'blue-log-analysis',
+                '%192.168.1.105%',
+            ]);
+        } catch (Throwable $e) {
+        }
+
         $deletedSlugs = [];
         if ($markerDir !== '') {
             $deletedFile = $markerDir . DIRECTORY_SEPARATOR . '.deleted_labs.json';
@@ -269,7 +280,7 @@ final class Seed
                 'instructions' => 'Verilen log kayıtlarını filtreleyin. Dizin taraması (directory brute force) yapan ve sonunda /admin-secret-backup.zip dosyasına erişen saldırganın IP adresini ve dosya imzasındaki Flag değerini bulun.',
                 'hint' => 'En çok istek atan IP adresini bulun ve 200 OK koduyla indirdiği gizli dosyanın yanıtına bakın.',
                 'hint1' => 'En çok istek atan IP adresini bulun ve 200 OK koduyla indirdiği gizli dosyanın yanıtına bakın.',
-                'hint2' => 'Kritik İpucu (-10 Puan): 192.168.1.105 IP adresi Gobuster ile tarama yapmış ve /admin-secret-backup.zip dosyasını başarıyla indirmiştir. Dosya hash/indirme logunda FLAG{blue_log...} yer almaktadır.',
+                'hint2' => 'Kritik İpucu (-10 Puan): 45.33.32.156 IP adresi Gobuster ile tarama yapmış ve /admin-secret-backup.zip dosyasını başarıyla indirmiştir. İndirme logunda FLAG{blu3_l0g...} yer almaktadır.',
                 'flag' => 'FLAG{blu3_l0g_4n4lys1s_d3t3ct3d}',
                 'lab_type' => 'log_analysis',
                 'is_published' => 0,
