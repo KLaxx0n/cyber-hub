@@ -4,6 +4,8 @@ $labCount = count($labs);
 $remCols = 3 - ($labCount % 3);
 $remClass = $remCols === 2 ? 'lg:col-span-2' : ($remCols === 3 ? 'lg:col-span-3' : '');
 $isUnregisteredUser = !empty($current_user) && UserModel::isUnregistered($current_user);
+$isSuperadminUser = !empty($current_user) && UserModel::isSuperadmin($current_user);
+$currentPagePath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 ?>
 <div class="relative min-h-[460px]">
     <?php require __DIR__ . '/_unregistered_lab_overlay.php'; ?>
@@ -21,24 +23,67 @@ $isUnregisteredUser = !empty($current_user) && UserModel::isUnregistered($curren
         $guide = $lab_guides[$slug] ?? null;
         $video = $lab_videos[$slug] ?? null;
         $fbUser = $lab['first_blood_username'] ?? null;
+        $isPublished = !empty($lab['is_published']);
     ?>
-    <div class="cyber-card <?= e($teamTheme['card_class']) ?> p-6 flex flex-col justify-between border-l-4 <?= $isDone ? 'border-l-emerald-500' : e($teamTheme['border_l']) ?> shadow-md">
+    <div class="cyber-card <?= e($teamTheme['card_class']) ?> p-6 flex flex-col justify-between border-l-4 <?= !$isPublished ? 'border-l-amber-500 opacity-75 ring-1 ring-amber-500/40' : ($isDone ? 'border-l-emerald-500' : e($teamTheme['border_l'])) ?> shadow-md relative">
         <div>
             <!-- Top Badges -->
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <?php if ($difficulty === 'Kolay' || $difficulty === 'Başlangıç'): ?>
-                    <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/80 font-semibold">
-                        <i class="fa-solid fa-signal mr-1"></i><?= e($difficulty) ?>
-                    </span>
-                <?php elseif ($difficulty === 'Orta'): ?>
-                    <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-amber-950/90 text-amber-300 border border-amber-700/80 font-semibold">
-                        <i class="fa-solid fa-signal mr-1"></i><?= e($difficulty) ?>
-                    </span>
-                <?php else: ?>
-                    <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-950/90 text-rose-300 border border-rose-700/80 font-semibold">
-                        <i class="fa-solid fa-signal mr-1"></i><?= e($difficulty) ?>
-                    </span>
-                <?php endif; ?>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <?php if ($isSuperadminUser): ?>
+                    <details class="relative lab-admin-menu">
+                        <summary class="list-none w-7 h-7 rounded-md bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-amber-500/70 text-slate-300 hover:text-amber-300 flex items-center justify-center cursor-pointer transition-colors select-none"
+                                 title="Lab Yönetimi (Root)">
+                            <i class="fa-solid fa-ellipsis-vertical text-xs"></i>
+                        </summary>
+                        <div class="absolute left-0 top-8 w-48 rounded-lg bg-slate-950/95 backdrop-blur-md border border-slate-700/90 shadow-2xl py-1.5 z-30 font-mono text-xs">
+                            <form action="<?= e(url_for('admin_toggle_publish_lab', ['lab_id' => $labId])) ?>" method="POST">
+                                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                                <input type="hidden" name="redirect_to" value="<?= e($currentPagePath) ?>">
+                                <button type="submit" class="w-full text-left px-3 py-2 flex items-center gap-2 transition-colors cursor-pointer <?= $isPublished ? 'text-amber-300 hover:bg-amber-950/60' : 'text-emerald-300 hover:bg-emerald-950/60' ?>">
+                                    <?php if ($isPublished): ?>
+                                        <i class="fa-solid fa-eye-slash w-4 text-center"></i>
+                                        <span>Labı Gizle</span>
+                                    <?php else: ?>
+                                        <i class="fa-solid fa-eye w-4 text-center"></i>
+                                        <span>Labı Göster</span>
+                                    <?php endif; ?>
+                                </button>
+                            </form>
+                            <div class="my-1 border-t border-slate-800"></div>
+                            <form action="<?= e(url_for('admin_delete_lab', ['lab_id' => $labId])) ?>" method="POST"
+                                  onsubmit="return confirm('«<?= e(addslashes((string)$lab['title'])) ?>» laboratuvarını kalıcı olarak kaldırmak istediğinize emin misiniz?');">
+                                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                                <input type="hidden" name="redirect_to" value="<?= e($currentPagePath) ?>">
+                                <button type="submit" class="w-full text-left px-3 py-2 flex items-center gap-2 text-rose-400 hover:bg-rose-950/60 transition-colors cursor-pointer">
+                                    <i class="fa-solid fa-trash-can w-4 text-center"></i>
+                                    <span>Labı Kaldır</span>
+                                </button>
+                            </form>
+                        </div>
+                    </details>
+                    <?php endif; ?>
+
+                    <?php if ($difficulty === 'Kolay' || $difficulty === 'Başlangıç'): ?>
+                        <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700/80 font-semibold">
+                            <i class="fa-solid fa-signal mr-1"></i><?= e($difficulty) ?>
+                        </span>
+                    <?php elseif ($difficulty === 'Orta'): ?>
+                        <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-amber-950/90 text-amber-300 border border-amber-700/80 font-semibold">
+                            <i class="fa-solid fa-signal mr-1"></i><?= e($difficulty) ?>
+                        </span>
+                    <?php else: ?>
+                        <span class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-950/90 text-rose-300 border border-rose-700/80 font-semibold">
+                            <i class="fa-solid fa-signal mr-1"></i><?= e($difficulty) ?>
+                        </span>
+                    <?php endif; ?>
+
+                    <?php if (!$isPublished): ?>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-950/90 text-amber-300 border border-amber-600/80 font-bold uppercase tracking-wider">
+                            <i class="fa-solid fa-eye-slash mr-1"></i>Gizli
+                        </span>
+                    <?php endif; ?>
+                </div>
 
                 <span class="text-xs font-mono font-bold text-amber-300 bg-amber-950/70 px-2.5 py-0.5 rounded border border-amber-700/80">
                     +<?= (int)$lab['points'] ?> Puan
@@ -174,3 +219,15 @@ $isUnregisteredUser = !empty($current_user) && UserModel::isUnregistered($curren
     </div>
     </div>
 </div>
+<?php if ($isSuperadminUser): ?>
+<style>
+    .lab-admin-menu > summary::-webkit-details-marker { display: none; }
+</style>
+<script>
+document.addEventListener('click', function (ev) {
+    document.querySelectorAll('details.lab-admin-menu[open]').forEach(function (el) {
+        if (!el.contains(ev.target)) el.removeAttribute('open');
+    });
+});
+</script>
+<?php endif; ?>

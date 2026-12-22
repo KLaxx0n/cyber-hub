@@ -292,4 +292,99 @@ final class AdminController
         }
         render_view('admin_mail_test', ['status' => $status, 'result' => $result, 'to' => $to, 'current_user' => $currentUser]);
     }
+
+    private static function labFallbackUrl(string $category): string
+    {
+        if ($category === 'red_team') return url_for('red_team');
+        if ($category === 'blue_team') return url_for('blue_team');
+        return url_for('purple_team');
+    }
+
+    public static function togglePublishLab(PDO $pdo, int $labId): void
+    {
+        AuthGuard::requireSuperadmin($pdo);
+        Security::verifyCsrfOrRedirect();
+
+        $stmt = $pdo->prepare('SELECT * FROM labs WHERE id = ? LIMIT 1');
+        $stmt->execute([$labId]);
+        $lab = $stmt->fetch();
+        if (!$lab) {
+            flash('Laboratuvar bulunamadı.', 'danger');
+            redirect_to(url_for('dashboard'));
+        }
+
+        $nowPublished = empty($lab['is_published']) ? 1 : 0;
+        $pdo->prepare('UPDATE labs SET is_published = ? WHERE id = ?')->execute([$nowPublished, $labId]);
+
+        if ($nowPublished) {
+            flash("'{$lab['title']}' laboratuvarı tekrar yayına alındı ve öğrencilere açıldı.", 'success');
+        } else {
+            flash("'{$lab['title']}' laboratuvarı gizlendi. Yalnızca Root yöneticiler görebilir.", 'warning');
+        }
+
+        $next = trim((string)($_POST['redirect_to'] ?? ''));
+        if ($next !== '' && is_safe_url($next)) {
+            redirect_to($next);
+        }
+        redirect_to(self::labFallbackUrl((string)$lab['category']));
+    }
+
+    public static function deleteLab(PDO $pdo, array $config, int $labId): void
+    {
+        AuthGuard::requireSuperadmin($pdo);
+        Security::verifyCsrfOrRedirect();
+
+        $stmt = $pdo->prepare('SELECT * FROM labs WHERE id = ? LIMIT 1');
+        $stmt->execute([$labId]);
+        $lab = $stmt->fetch();
+        if (!$lab) {
+            flash('Laboratuvar bulunamadı.', 'danger');
+            redirect_to(url_for('dashboard'));
+        }
+
+        $slug = (string)$lab['slug'];
+        $title = (string)$lab['title'];
+        $category = (string)$lab['category'];
+
+        try {
+            $pdo->beginTransaction();
+            $pdo->prepare('DELETE FROM lab_writeups WHERE lab_id = ?')->execute([$labId]);
+            $pdo->prepare('DELETE FROM user_lab_progress WHERE lab_id = ?')->execute([$labId]);
+            $pdo->prepare('DELETE FROM labs WHERE id = ?')->execute([$labId]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            flash('Laboratuvar kaldırılırken bir veritabanı hatası oluştu.', 'danger');
+            redirect_to(self::labFallbackUrl($category));
+        }
+
+        // Seed::run() tarafından yeniden eklenmemesi için silinen slug'ı kaydet
+        $dataDir = ($config['base_dir'] ?? dirname(__DIR__, 2)) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'data';
+        if (!is_dir($dataDir)) {
+            @mkdir($dataDir, 0755, true);
+        }
+        $deletedFile = $dataDir . DIRECTORY_SEPARATOR . '.deleted_labs.json';
+        $deletedSlugs = [];
+        if (is_file($deletedFile)) {
+            $raw = @file_get_contents($deletedFile);
+            $decoded = is_string($raw) ? json_decode($raw, true) : null;
+            if (is_array($decoded)) {
+                $deletedSlugs = $decoded;
+            }
+        }
+        if ($slug !== '' && !in_array($slug, $deletedSlugs, true)) {
+            $deletedSlugs[] = $slug;
+            @file_put_contents($deletedFile, json_encode(array_values($deletedSlugs), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        }
+
+        flash("'{$title}' laboratuvarı kalıcı olarak kaldırıldı.", 'warning');
+
+        $next = trim((string)($_POST['redirect_to'] ?? ''));
+        if ($next !== '' && is_safe_url($next)) {
+            redirect_to($next);
+        }
+        redirect_to(self::labFallbackUrl($category));
+    }
 }

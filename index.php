@@ -229,6 +229,10 @@ if (preg_match('#^/lab/blue-soc-olay-1/download/([^/]+)$#', $path, $m)) {
     MainController::adminEditEvent($pdo, (int)$m[1]);
 } elseif (preg_match('#^/admin/event/delete/(\d+)$#', $path, $m)) {
     MainController::adminDeleteEvent($pdo, (int)$m[1]);
+} elseif (preg_match('#^/admin/lab/toggle-publish/(\d+)$#', $path, $m) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    AdminController::togglePublishLab($pdo, (int)$m[1]);
+} elseif (preg_match('#^/admin/lab/delete/(\d+)$#', $path, $m) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    AdminController::deleteLab($pdo, $config, (int)$m[1]);
 }
 
 http_response_code(404);

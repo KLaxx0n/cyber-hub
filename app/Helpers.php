@@ -85,6 +85,10 @@ function url_for(string $endpoint, array $params = []): string
         $prefix = $endpoint === 'admin_edit_event' ? '/admin/event/edit/' : '/admin/event/delete/';
         $path = $prefix . (int)$params['event_id'];
         unset($params['event_id']);
+    } elseif (in_array($endpoint, ['admin_toggle_publish_lab', 'admin_delete_lab'], true) && isset($params['lab_id'])) {
+        $prefix = $endpoint === 'admin_toggle_publish_lab' ? '/admin/lab/toggle-publish/' : '/admin/lab/delete/';
+        $path = $prefix . (int)$params['lab_id'];
+        unset($params['lab_id']);
     }
 
     if ($path === null) {

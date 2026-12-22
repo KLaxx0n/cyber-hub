@@ -11,7 +11,20 @@ final class Seed
         } catch (Throwable $e) {
         }
 
+        $deletedSlugs = [];
+        if ($markerDir !== '') {
+            $deletedFile = $markerDir . DIRECTORY_SEPARATOR . '.deleted_labs.json';
+            if (is_file($deletedFile)) {
+                $rawDeleted = @file_get_contents($deletedFile);
+                $decodedDeleted = is_string($rawDeleted) ? json_decode($rawDeleted, true) : null;
+                if (is_array($decodedDeleted)) {
+                    $deletedSlugs = $decodedDeleted;
+                }
+            }
+        }
+
         // Ensure Hayalet Kapı (red-hayalet-kapi-3) lab exists even on already-seeded production DBs
+        if (!in_array('red-hayalet-kapi-3', $deletedSlugs, true)) {
         try {
             $hkCheck = $pdo->prepare('SELECT id FROM labs WHERE slug = ? LIMIT 1');
             $hkCheck->execute(['red-hayalet-kapi-3']);
@@ -41,8 +54,10 @@ final class Seed
             }
         } catch (Throwable $e) {
         }
+        }
 
         // Ensure Mini-Wireshark (blue-wireshark-1) lab exists even on already-seeded production DBs
+        if (!in_array('blue-wireshark-1', $deletedSlugs, true)) {
         try {
             $wsCheck = $pdo->prepare('SELECT id FROM labs WHERE slug = ? LIMIT 1');
             $wsCheck->execute(['blue-wireshark-1']);
@@ -71,6 +86,7 @@ final class Seed
                 ]);
             }
         } catch (Throwable $e) {
+        }
         }
 
         $markerFile = $markerDir !== '' ? ($markerDir . DIRECTORY_SEPARATOR . '.seeded') : '';

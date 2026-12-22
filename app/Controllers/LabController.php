@@ -5,7 +5,10 @@ final class LabController
 {
     public static function teamLabs(PDO $pdo, string $category, string $viewName): void
     {
-        $stmt = $pdo->prepare('
+        $currentUser = AuthGuard::currentUser($pdo);
+        $isSuperadmin = $currentUser && UserModel::isSuperadmin($currentUser);
+
+        $sql = '
             SELECT l.*,
                    (SELECT u.username
                     FROM user_lab_progress p2
@@ -13,15 +16,15 @@ final class LabController
                     WHERE p2.lab_id = l.id AND p2.is_first_blood = 1 AND p2.is_completed = 1
                     LIMIT 1) AS first_blood_username
             FROM labs l
-            WHERE l.category = ? AND l.is_published = 1
-            ORDER BY l.id ASC
-        ');
+            WHERE l.category = ?' . ($isSuperadmin ? '' : ' AND l.is_published = 1') . '
+            ORDER BY l.is_published DESC, l.id ASC
+        ';
+        $stmt = $pdo->prepare($sql);
         $stmt->execute([$category]);
         $labs = $stmt->fetchAll();
 
         $userCompletedIds = [];
         $userProgressMap = [];
-        $currentUser = AuthGuard::currentUser($pdo);
         if ($currentUser) {
             $pStmt = $pdo->prepare('SELECT * FROM user_lab_progress WHERE user_id = ?');
             $pStmt->execute([(int)$currentUser['id']]);
