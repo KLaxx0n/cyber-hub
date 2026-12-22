@@ -237,5 +237,336 @@
       "Güvenlik Analizi": "DİKKAT! Normal Gateway MAC adresi 00:1a:a1:01:02:03 iken, 00:0c:29:88:fe:99 MAC adresli saldırgan cihazı '192.168.1.1 benim' diyerek ARP Zehirlenmesi (Man-in-the-Middle) saldırısı başlatmıştır."
     },
     "ascii_payload": "ARP SPOOF: 192.168.1.1 IS AT 00:0c:29:88:fe:99"
+  },
+  {
+    "no": 17,
+    "time": "4.215000",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.100",
+    "protocol": "HTTP",
+    "length": 318,
+    "info": "GET /assets/css/portal.min.css HTTP/1.1",
+    "color": "#dcfce7",
+    "details": {
+      "Frame": "Frame 17: 318 bytes on wire (2544 bits)",
+      "Ethernet II": "Src: Dell_42:1a:8b (00:14:22:42:1a:8b), Dst: VMware_99:10:01 (00:50:56:99:10:01)",
+      "Internet Protocol Version 4": "Src: 192.168.1.45, Dst: 192.168.1.100, TTL: 64",
+      "Transmission Control Protocol": "Src Port: 51248, Dst Port: 80, Flags: [PSH, ACK]",
+      "Hypertext Transfer Protocol": "GET /assets/css/portal.min.css HTTP/1.1\r\nHost: sirket-portal.local\r\nAccept: text/css\r\n"
+    },
+    "ascii_payload": "GET /assets/css/portal.min.css HTTP/1.1\r\nHost: sirket-portal.local\r\nAccept: text/css\r\n\r\n"
+  },
+  {
+    "no": 18,
+    "time": "4.218400",
+    "source": "192.168.1.100",
+    "destination": "192.168.1.45",
+    "protocol": "HTTP",
+    "length": 194,
+    "info": "HTTP/1.1 304 Not Modified",
+    "color": "#dcfce7",
+    "details": {
+      "Frame": "Frame 18: 194 bytes on wire",
+      "Internet Protocol Version 4": "Src: 192.168.1.100, Dst: 192.168.1.45, TTL: 64",
+      "Hypertext Transfer Protocol": "HTTP/1.1 304 Not Modified\r\nETag: \"v2.4.1-css\"\r\nCache-Control: max-age=86400\r\n"
+    },
+    "ascii_payload": "HTTP/1.1 304 Not Modified\r\nETag: \"v2.4.1-css\"\r\n\r\n"
+  },
+  {
+    "no": 19,
+    "time": "4.510200",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.1",
+    "protocol": "DNS",
+    "length": 78,
+    "info": "Standard query 0x88b1 A ocsp.digicert.com",
+    "color": "#e0f2fe",
+    "details": {
+      "Frame": "Frame 19: 78 bytes on wire",
+      "User Datagram Protocol": "Src Port: 58901, Dst Port: 53",
+      "Domain Name System (query)": "Queries: ocsp.digicert.com: type A, class IN"
+    },
+    "ascii_payload": "....ocsp.digicert.com....."
+  },
+  {
+    "no": 20,
+    "time": "4.524900",
+    "source": "192.168.1.1",
+    "destination": "192.168.1.45",
+    "protocol": "DNS",
+    "length": 94,
+    "info": "Standard query response 0x88b1 A ocsp.digicert.com A 93.184.220.29",
+    "color": "#e0f2fe",
+    "details": {
+      "Frame": "Frame 20: 94 bytes on wire",
+      "Domain Name System (response)": "Answers: ocsp.digicert.com: type A, class IN, addr 93.184.220.29"
+    },
+    "ascii_payload": "....ocsp.digicert.com....].. "
+  },
+  {
+    "no": 21,
+    "time": "4.601100",
+    "source": "192.168.1.45",
+    "destination": "93.184.220.29",
+    "protocol": "TLSv1.3",
+    "length": 248,
+    "info": "Client Hello (SNI=ocsp.digicert.com)",
+    "color": "#ede9fe",
+    "details": {
+      "Frame": "Frame 21: 248 bytes on wire",
+      "Transmission Control Protocol": "Src Port: 51302, Dst Port: 443, Flags: [PSH, ACK]",
+      "Transport Layer Security": "TLSv1.3 Record Layer: Handshake Protocol: Client Hello\nExtension: server_name (len=22): ocsp.digicert.com"
+    },
+    "ascii_payload": "....ClientHello..ocsp.digicert.com.."
+  },
+  {
+    "no": 22,
+    "time": "4.639800",
+    "source": "93.184.220.29",
+    "destination": "192.168.1.45",
+    "protocol": "TLSv1.3",
+    "length": 312,
+    "info": "Server Hello, Change Cipher Spec, Application Data",
+    "color": "#ede9fe",
+    "details": {
+      "Frame": "Frame 22: 312 bytes on wire",
+      "Transmission Control Protocol": "Src Port: 443, Dst Port: 51302, Flags: [PSH, ACK]",
+      "Transport Layer Security": "TLSv1.3 Record Layer: Server Hello (Cipher Suite: TLS_AES_128_GCM_SHA256)"
+    },
+    "ascii_payload": "....ServerHello..TLS_AES_128_GCM_SHA256.."
+  },
+  {
+    "no": 23,
+    "time": "5.012000",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.1",
+    "protocol": "ICMP",
+    "length": 74,
+    "info": "Echo (ping) request  id=0x0412, seq=1/256, ttl=64",
+    "color": "#f1f5f9",
+    "details": {
+      "Frame": "Frame 23: 74 bytes on wire",
+      "Internet Protocol Version 4": "Src: 192.168.1.45, Dst: 192.168.1.1, Protocol: ICMP (1)",
+      "Internet Control Message Protocol": "Type: 8 (Echo (ping) request), Code: 0, Identifier: 0x0412, Sequence: 1"
+    },
+    "ascii_payload": "abcdefghijklmnopqrstuvwabcdefghi"
+  },
+  {
+    "no": 24,
+    "time": "5.012650",
+    "source": "192.168.1.1",
+    "destination": "192.168.1.45",
+    "protocol": "ICMP",
+    "length": 74,
+    "info": "Echo (ping) reply    id=0x0412, seq=1/256, ttl=64",
+    "color": "#f1f5f9",
+    "details": {
+      "Frame": "Frame 24: 74 bytes on wire",
+      "Internet Control Message Protocol": "Type: 0 (Echo (ping) reply), Code: 0, Identifier: 0x0412, Sequence: 1"
+    },
+    "ascii_payload": "abcdefghijklmnopqrstuvwabcdefghi"
+  },
+  {
+    "no": 25,
+    "time": "5.310000",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.1",
+    "protocol": "DNS",
+    "length": 76,
+    "info": "Standard query 0x91e4 A time.windows.com",
+    "color": "#e0f2fe",
+    "details": {
+      "Domain Name System (query)": "Queries: time.windows.com: type A, class IN"
+    },
+    "ascii_payload": "....time.windows.com....."
+  },
+  {
+    "no": 26,
+    "time": "5.324100",
+    "source": "192.168.1.1",
+    "destination": "192.168.1.45",
+    "protocol": "DNS",
+    "length": 92,
+    "info": "Standard query response 0x91e4 A time.windows.com A 20.189.79.72",
+    "color": "#e0f2fe",
+    "details": {
+      "Domain Name System (response)": "Answers: time.windows.com: type A, class IN, addr 20.189.79.72"
+    },
+    "ascii_payload": "....time.windows.com......"
+  },
+  {
+    "no": 27,
+    "time": "5.330500",
+    "source": "192.168.1.45",
+    "destination": "20.189.79.72",
+    "protocol": "NTP",
+    "length": 90,
+    "info": "NTP Version 4, client",
+    "color": "#e0f2fe",
+    "details": {
+      "User Datagram Protocol": "Src Port: 123, Dst Port: 123",
+      "Network Time Protocol": "Flags: 0x23 (LI: no warning, Version: 4, Mode: client)"
+    },
+    "ascii_payload": "NTPv4 Client Sync Request"
+  },
+  {
+    "no": 28,
+    "time": "5.368200",
+    "source": "20.189.79.72",
+    "destination": "192.168.1.45",
+    "protocol": "NTP",
+    "length": 90,
+    "info": "NTP Version 4, server (Stratum 2)",
+    "color": "#e0f2fe",
+    "details": {
+      "User Datagram Protocol": "Src Port: 123, Dst Port: 123",
+      "Network Time Protocol": "Flags: 0x24 (Version: 4, Mode: server), Stratum: 2"
+    },
+    "ascii_payload": "NTPv4 Server Stratum 2 Response"
+  },
+  {
+    "no": 29,
+    "time": "5.800100",
+    "source": "192.168.1.100",
+    "destination": "192.168.1.88",
+    "protocol": "TCP",
+    "length": 54,
+    "info": "21 -> 49152 [RST, ACK] Seq=1 Ack=1 Win=0 Len=0",
+    "color": "#f3e8ff",
+    "details": {
+      "Transmission Control Protocol": "Src Port: 21, Dst Port: 49152, Flags: [RST, ACK]",
+      "Analysis Note": "Kapalı port yanıtı: Sunucu 21/tcp (FTP) portu için RST gönderdi."
+    },
+    "ascii_payload": "RST-ACK Closed Port 21"
+  },
+  {
+    "no": 30,
+    "time": "5.800400",
+    "source": "192.168.1.100",
+    "destination": "192.168.1.88",
+    "protocol": "TCP",
+    "length": 54,
+    "info": "445 -> 49155 [RST, ACK] Seq=1 Ack=1 Win=0 Len=0",
+    "color": "#f3e8ff",
+    "details": {
+      "Transmission Control Protocol": "Src Port: 445, Dst Port: 49155, Flags: [RST, ACK]",
+      "Analysis Note": "Kapalı port yanıtı: Sunucu 445/tcp (SMB) portu için RST gönderdi."
+    },
+    "ascii_payload": "RST-ACK Closed Port 445"
+  },
+  {
+    "no": 31,
+    "time": "6.120000",
+    "source": "192.168.1.45",
+    "destination": "45.33.32.156",
+    "protocol": "TCP",
+    "length": 66,
+    "info": "52410 -> 8443 [SYN] Seq=0 Win=64240 Len=0",
+    "color": "#fef08a",
+    "details": {
+      "Transmission Control Protocol": "Src Port: 52410, Dst Port: 8443, Flags: [SYN]",
+      "Analysis Note": "C2 Bağlantı Girişimi: 192.168.1.45, DNS ile çözdüğü 45.33.32.156 (c2-stealth-updater.darkweb-leak.xyz) adresine TCP/8443 üzerinden bağlanmayı deniyor."
+    },
+    "ascii_payload": "C2 Outbound SYN 45.33.32.156:8443"
+  },
+  {
+    "no": 32,
+    "time": "6.405000",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.100",
+    "protocol": "HTTP",
+    "length": 295,
+    "info": "GET /favicon.ico HTTP/1.1",
+    "color": "#dcfce7",
+    "details": {
+      "Hypertext Transfer Protocol": "GET /favicon.ico HTTP/1.1\r\nHost: sirket-portal.local\r\n"
+    },
+    "ascii_payload": "GET /favicon.ico HTTP/1.1\r\nHost: sirket-portal.local\r\n\r\n"
+  },
+  {
+    "no": 33,
+    "time": "6.407100",
+    "source": "192.168.1.100",
+    "destination": "192.168.1.45",
+    "protocol": "HTTP",
+    "length": 210,
+    "info": "HTTP/1.1 404 Not Found",
+    "color": "#dcfce7",
+    "details": {
+      "Hypertext Transfer Protocol": "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n"
+    },
+    "ascii_payload": "HTTP/1.1 404 Not Found\r\nServer: nginx/1.24.0\r\n\r\n"
+  },
+  {
+    "no": 34,
+    "time": "6.850000",
+    "source": "00:1a:a1:01:02:03",
+    "destination": "ff:ff:ff:ff:ff:ff",
+    "protocol": "ARP",
+    "length": 42,
+    "info": "Who has 192.168.1.45? Tell 192.168.1.1 (Gerçek Gateway)",
+    "color": "#f1f5f9",
+    "details": {
+      "Address Resolution Protocol (request)": "Sender MAC: 00:1a:a1:01:02:03, Sender IP: 192.168.1.1, Target IP: 192.168.1.45",
+      "Güvenlik Analizi": "Meşru Cisco Gateway (00:1a:a1:01:02:03) normal ARP sorgusu yapıyor; 16. paketteki sahte MAC (00:0c:29:88:fe:99) ile çakışma net şekilde görülmektedir."
+    },
+    "ascii_payload": "ARP REQUEST: WHO HAS 192.168.1.45 TELL 192.168.1.1"
+  },
+  {
+    "no": 35,
+    "time": "7.010000",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.100",
+    "protocol": "TCP",
+    "length": 54,
+    "info": "51240 -> 80 [FIN, ACK] Seq=196 Ack=178 Win=64240",
+    "color": "#f3e8ff",
+    "details": {
+      "Transmission Control Protocol": "Src Port: 51240, Dst Port: 80, Flags: [FIN, ACK]"
+    },
+    "ascii_payload": "FIN-ACK Connection Teardown"
+  },
+  {
+    "no": 36,
+    "time": "7.010400",
+    "source": "192.168.1.100",
+    "destination": "192.168.1.45",
+    "protocol": "TCP",
+    "length": 54,
+    "info": "80 -> 51240 [FIN, ACK] Seq=178 Ack=197 Win=65160",
+    "color": "#f3e8ff",
+    "details": {
+      "Transmission Control Protocol": "Src Port: 80, Dst Port: 51240, Flags: [FIN, ACK]"
+    },
+    "ascii_payload": "FIN-ACK Server Close"
+  },
+  {
+    "no": 37,
+    "time": "7.250000",
+    "source": "192.168.1.52",
+    "destination": "224.0.0.251",
+    "protocol": "MDNS",
+    "length": 88,
+    "info": "Standard query 0x0000 PTR _ipp._tcp.local, \"QM\" question",
+    "color": "#e0f2fe",
+    "details": {
+      "User Datagram Protocol": "Src Port: 5353, Dst Port: 5353",
+      "Multicast Domain Name System": "Queries: _ipp._tcp.local: type PTR, class IN"
+    },
+    "ascii_payload": "mDNS _ipp._tcp.local printer discovery"
+  },
+  {
+    "no": 38,
+    "time": "7.510000",
+    "source": "192.168.1.45",
+    "destination": "192.168.1.100",
+    "protocol": "TCP",
+    "length": 54,
+    "info": "51245 -> 80 [FIN, ACK] Seq=89 Ack=105 Win=64240",
+    "color": "#f3e8ff",
+    "details": {
+      "Transmission Control Protocol": "Src Port: 51245, Dst Port: 80, Flags: [FIN, ACK]"
+    },
+    "ascii_payload": "FIN-ACK Session Closed"
   }
 ]

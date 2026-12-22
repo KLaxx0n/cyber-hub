@@ -1,18 +1,40 @@
-No   | Zaman     | Kaynak          | Hedef           | Protokol | Bilgi
--------------------------------------------------------------------------------------
-1    | 0.000000  | 192.168.1.45    | 192.168.1.1     | DNS      | Standard query 0x2a14 A sirket-portal.local
-2    | 0.004210  | 192.168.1.1     | 192.168.1.45    | DNS      | Standard query response 0x2a14 A sirket-portal.local A 192.168.1.100
-3    | 0.012540  | 192.168.1.45    | 192.168.1.100   | TCP      | 51240 -> 80 [SYN] Seq=0 Win=64240 Len=0 MSS=1460
-4    | 0.013120  | 192.168.1.100   | 192.168.1.45    | TCP      | 80 -> 51240 [SYN, ACK] Seq=0 Ack=1 Win=65160
-5    | 0.013200  | 192.168.1.45    | 192.168.1.100   | TCP      | 51240 -> 80 [ACK] Seq=1 Ack=1 Win=64240
-6    | 0.045100  | 192.168.1.45    | 192.168.1.100   | HTTP     | POST /giris.php HTTP/1.1 (application/x-www-form-urlencoded)
-7    | 0.051200  | 192.168.1.100   | 192.168.1.45    | HTTP     | HTTP/1.1 200 OK (text/html)
-8    | 1.240500  | 192.168.1.45    | 192.168.1.1     | DNS      | Standard query 0x51c2 A c2-stealth-updater.darkweb-leak.xyz
-9    | 1.245800  | 192.168.1.1     | 192.168.1.45    | DNS      | Standard query response 0x51c2 A c2-stealth-updater.darkweb-leak.xyz A 45.33.32.156
-10   | 2.100100  | 192.168.1.88    | 192.168.1.100   | TCP      | 49152 -> 21 [SYN] Seq=0 Win=1024 Len=0
-11   | 2.100500  | 192.168.1.88    | 192.168.1.100   | TCP      | 49153 -> 22 [SYN] Seq=0 Win=1024 Len=0
-12   | 2.100900  | 192.168.1.88    | 192.168.1.100   | TCP      | 49154 -> 80 [SYN] Seq=0 Win=1024 Len=0
-13   | 2.101400  | 192.168.1.88    | 192.168.1.100   | TCP      | 49155 -> 445 [SYN] Seq=0 Win=1024 Len=0
-14   | 3.150000  | 192.168.1.45    | 192.168.1.100   | HTTP     | GET /dosyalar/gizli_kod.txt HTTP/1.1
-15   | 3.158200  | 192.168.1.100   | 192.168.1.45    | HTTP     | HTTP/1.1 200 OK (text/plain)
+No   | Zaman     | Kaynak            | Hedef             | Protokol | Bilgi
+--------------------------------------------------------------------------------------------------
+1    | 0.000000  | 192.168.1.45      | 192.168.1.1       | DNS      | Standard query 0x2a14 A sirket-portal.local
+2    | 0.004210  | 192.168.1.1       | 192.168.1.45      | DNS      | Standard query response 0x2a14 A sirket-portal.local A 192.168.1.100
+3    | 0.012540  | 192.168.1.45      | 192.168.1.100     | TCP      | 51240 -> 80 [SYN] Seq=0 Win=64240 Len=0 MSS=1460
+4    | 0.013120  | 192.168.1.100     | 192.168.1.45      | TCP      | 80 -> 51240 [SYN, ACK] Seq=0 Ack=1 Win=65160
+5    | 0.013200  | 192.168.1.45      | 192.168.1.100     | TCP      | 51240 -> 80 [ACK] Seq=1 Ack=1 Win=64240
+6    | 0.045100  | 192.168.1.45      | 192.168.1.100     | HTTP     | POST /giris.php HTTP/1.1 (application/x-www-form-urlencoded)
+7    | 0.051200  | 192.168.1.100     | 192.168.1.45      | HTTP     | HTTP/1.1 200 OK (text/html)
+8    | 1.240500  | 192.168.1.45      | 192.168.1.1       | DNS      | Standard query 0x51c2 A c2-stealth-updater.darkweb-leak.xyz
+9    | 1.245800  | 192.168.1.1       | 192.168.1.45      | DNS      | Standard query response 0x51c2 A c2-stealth-updater.darkweb-leak.xyz A 45.33.32.156
+10   | 2.100100  | 192.168.1.88      | 192.168.1.100     | TCP      | 49152 -> 21 [SYN] Seq=0 Win=1024 Len=0
+11   | 2.100500  | 192.168.1.88      | 192.168.1.100     | TCP      | 49153 -> 22 [SYN] Seq=0 Win=1024 Len=0
+12   | 2.100900  | 192.168.1.88      | 192.168.1.100     | TCP      | 49154 -> 80 [SYN] Seq=0 Win=1024 Len=0
+13   | 2.101400  | 192.168.1.88      | 192.168.1.100     | TCP      | 49155 -> 445 [SYN] Seq=0 Win=1024 Len=0
+14   | 3.150000  | 192.168.1.45      | 192.168.1.100     | HTTP     | GET /dosyalar/gizli_kod.txt HTTP/1.1
+15   | 3.158200  | 192.168.1.100     | 192.168.1.45      | HTTP     | HTTP/1.1 200 OK (text/plain)
 16   | 4.010200  | 00:0c:29:88:fe:99 | ff:ff:ff:ff:ff:ff | ARP      | ARP Announce: 192.168.1.1 is at 00:0c:29:88:fe:99 (Sahte Gateway Yanıtı / Poisoning)
+17   | 4.215000  | 192.168.1.45      | 192.168.1.100     | HTTP     | GET /assets/css/portal.min.css HTTP/1.1
+18   | 4.218400  | 192.168.1.100     | 192.168.1.45      | HTTP     | HTTP/1.1 304 Not Modified
+19   | 4.510200  | 192.168.1.45      | 192.168.1.1       | DNS      | Standard query 0x88b1 A ocsp.digicert.com
+20   | 4.524900  | 192.168.1.1       | 192.168.1.45      | DNS      | Standard query response 0x88b1 A ocsp.digicert.com A 93.184.220.29
+21   | 4.601100  | 192.168.1.45      | 93.184.220.29     | TLSv1.3  | Client Hello (SNI=ocsp.digicert.com)
+22   | 4.639800  | 93.184.220.29     | 192.168.1.45      | TLSv1.3  | Server Hello, Change Cipher Spec, Application Data
+23   | 5.012000  | 192.168.1.45      | 192.168.1.1       | ICMP     | Echo (ping) request  id=0x0412, seq=1/256, ttl=64
+24   | 5.012650  | 192.168.1.1       | 192.168.1.45      | ICMP     | Echo (ping) reply    id=0x0412, seq=1/256, ttl=64
+25   | 5.310000  | 192.168.1.45      | 192.168.1.1       | DNS      | Standard query 0x91e4 A time.windows.com
+26   | 5.324100  | 192.168.1.1       | 192.168.1.45      | DNS      | Standard query response 0x91e4 A time.windows.com A 20.189.79.72
+27   | 5.330500  | 192.168.1.45      | 20.189.79.72      | NTP      | NTP Version 4, client
+28   | 5.368200  | 20.189.79.72      | 192.168.1.45      | NTP      | NTP Version 4, server (Stratum 2)
+29   | 5.800100  | 192.168.1.100     | 192.168.1.88      | TCP      | 21 -> 49152 [RST, ACK] Seq=1 Ack=1 Win=0 Len=0
+30   | 5.800400  | 192.168.1.100     | 192.168.1.88      | TCP      | 445 -> 49155 [RST, ACK] Seq=1 Ack=1 Win=0 Len=0
+31   | 6.120000  | 192.168.1.45      | 45.33.32.156      | TCP      | 52410 -> 8443 [SYN] Seq=0 Win=64240 Len=0
+32   | 6.405000  | 192.168.1.45      | 192.168.1.100     | HTTP     | GET /favicon.ico HTTP/1.1
+33   | 6.407100  | 192.168.1.100     | 192.168.1.45      | HTTP     | HTTP/1.1 404 Not Found
+34   | 6.850000  | 00:1a:a1:01:02:03 | ff:ff:ff:ff:ff:ff | ARP      | Who has 192.168.1.45? Tell 192.168.1.1 (Gerçek Gateway)
+35   | 7.010000  | 192.168.1.45      | 192.168.1.100     | TCP      | 51240 -> 80 [FIN, ACK] Seq=196 Ack=178 Win=64240
+36   | 7.010400  | 192.168.1.100     | 192.168.1.45      | TCP      | 80 -> 51240 [FIN, ACK] Seq=178 Ack=197 Win=65160
+37   | 7.250000  | 192.168.1.52      | 224.0.0.251       | MDNS     | Standard query 0x0000 PTR _ipp._tcp.local, "QM" question
+38   | 7.510000  | 192.168.1.45      | 192.168.1.100     | TCP      | 51245 -> 80 [FIN, ACK] Seq=89 Ack=105 Win=64240
