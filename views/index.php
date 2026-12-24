@@ -18,7 +18,7 @@ $extra_scripts = (string)ob_get_clean();
             <div class="lg:col-span-7 z-10">
                 <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-md bg-blue-950/80 border border-blue-800 text-blue-300 text-xs font-mono mb-4">
                     <i class="fa-solid fa-graduation-cap mr-1"></i>
-                    <span>NÖHÜ BİLGİ TEKNOLOJİLERİ GÜVENLİĞİ BÖLÜMÜ PROJESİ</span>
+                    <span>NÖHÜ BİLGİ GÜVENLİĞİ TEKNOLOJİLERİ BÖLÜMÜ PROJESİ</span>
                 </div>
 
                 <h1 class="text-3xl md:text-5xl font-bold tracking-tight text-white leading-tight">
@@ -216,7 +216,7 @@ $extra_scripts = (string)ob_get_clean();
                 </div>
 
                 <p class="text-slate-300 text-sm md:text-base leading-relaxed">
-                    NÖHÜ Bilgi Teknolojileri Güvenliği Siber Güvenlik Portalı, öğrencilerin ofansif (Red Team) ve defansif (Blue Team) alanlarda uygulamalı deneyim kazanması için tasarlanmıştır. Gerçek zafiyet simülasyonları, adli bilişim incelemeleri ve bayrak avı görevleriyle teoriyi pratiğe döküyoruz.
+                    NÖHÜ Bilgi Güvenliği Teknolojileri Siber Güvenlik Portalı, öğrencilerin ofansif (Red Team) ve defansif (Blue Team) alanlarda uygulamalı deneyim kazanması için tasarlanmıştır. Gerçek zafiyet simülasyonları, adli bilişim incelemeleri ve bayrak avı görevleriyle teoriyi pratiğe döküyoruz.
                 </p>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -304,7 +304,7 @@ $extra_scripts = (string)ob_get_clean();
                     <span>BİZ KİMİZ?</span>
                 </span>
                 <h2 class="text-2xl md:text-3xl font-bold text-white tracking-tight">
-                    NÖHÜ Bilgi Teknolojileri Güvenliği Ekibimiz
+                    NÖHÜ Bilgi Güvenliği Teknolojileri Ekibimiz
                 </h2>
                 <p class="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-2xl leading-relaxed">
                     <?= e($team_ctx['academic']['university']) ?> &bull; <?= e($team_ctx['academic']['faculty']) ?> &bull; <span class="text-cyan-300 font-medium"><?= e($team_ctx['academic']['department']) ?></span> öğrencileri olarak projemizi geliştiriyor ve birlikte neler üzerinde çalışıyoruz?

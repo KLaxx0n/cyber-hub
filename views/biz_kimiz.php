@@ -134,7 +134,7 @@ $accent_map = [
             <div class="lg:col-span-8 space-y-5">
                 <div class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-cyan-950/85 border border-cyan-500/40 text-cyan-300 text-xs font-mono tracking-wider uppercase">
                     <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-                    <span>NÖHÜ BİLGİ TEKNOLOJİLERİ GÜVENLİĞİ // BİZ KİMİZ?</span>
+                    <span>NÖHÜ BİLGİ GÜVENLİĞİ TEKNOLOJİLERİ // BİZ KİMİZ?</span>
                 </div>
 
                 <h1 class="text-3xl sm:text-4xl lg:text-5xl font-bold text-white tracking-tight leading-tight">
@@ -178,7 +178,7 @@ $accent_map = [
                             <img src="<?= e(url_for('static', ['filename' => 'img/logo.png'])) ?>" alt="NÖHÜ Logo" class="w-9 h-9 object-contain drop-shadow-[0_0_8px_rgba(34,211,238,0.35)]">
                             <div>
                                 <div class="text-xs font-bold text-white">NÖHÜ Siber Hub</div>
-                                <div class="text-[10px] font-mono text-slate-400">Bilgi Teknolojileri Güvenliği</div>
+                                <div class="text-[10px] font-mono text-slate-400">Bilgi Güvenliği Teknolojileri</div>
                             </div>
                         </div>
                         <span class="px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-600/50 text-emerald-300 text-[10px] font-mono">
@@ -197,7 +197,7 @@ $accent_map = [
                         </div>
                         <div class="p-3 rounded-xl bg-slate-900/80 border border-white/5">
                             <div class="text-[10px] text-slate-400">Fakülte / Bölüm</div>
-                            <div class="text-[11px] font-bold text-indigo-300 mt-1 leading-tight">Bilgi Teknolojileri Güvenliği</div>
+                            <div class="text-[11px] font-bold text-indigo-300 mt-1 leading-tight">Bilgi Güvenliği Teknolojileri</div>
                         </div>
                         <div class="p-3 rounded-xl bg-slate-900/80 border border-white/5">
                             <div class="text-[10px] text-slate-400">Odak Alanı</div>

@@ -32,7 +32,7 @@ final class TeamConfig
         return [
             'university' => 'Niğde Ömer Halisdemir Üniversitesi (NÖHÜ)',
             'faculty' => 'Bilgisayar ve Bilişim Bilimleri Fakültesi',
-            'department' => 'Bilgi Teknolojileri Güvenliği Bölümü',
+            'department' => 'Bilgi Güvenliği Teknolojileri Bölümü',
             'project_name' => 'NÖHÜ Siber Güvenlik Eğitim & CTF Platformu',
             'tagline' => 'Teorik bilişim ve siber güvenlik bilgisini izole, gerçekçi laboratuvar senaryolarıyla pratiğe dönüştüren öğrenci geliştirme ekibi.',
             'pillars' => [
@@ -77,7 +77,7 @@ final class TeamConfig
                 'initials' => 'SG',
                 'avatar_icon' => 'fa-solid fa-crown',
                 'photo_filename' => 'sefa.jpg',
-                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Teknolojileri Güvenliği Bölümü',
+                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Güvenliği Teknolojileri Bölümü',
                 'bio' => 'Projenin ekip koordinasyonunu ve yönetimini Aziz Mahmudlu ile birlikte üstlenen, platformu sıfırdan inşa eden tam kapsamlı (Full-Stack) geliştirici. Sistem mimarisi, yönetim paneli, kullanıcı güvenliği, arayüz tasarımı ve tüm modüllerin platforma entegrasyonunu yönetiyor.',
                 'working_on' => [
                     'Ortak ekip koordinasyonu, görev dağılımı ve proje sürecinin uçtan uca yönetimi',
@@ -97,7 +97,7 @@ final class TeamConfig
                 'initials' => 'AM',
                 'avatar_icon' => 'fa-solid fa-crosshairs',
                 'photo_filename' => 'aziz.jpg',
-                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Teknolojileri Güvenliği Bölümü',
+                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Güvenliği Teknolojileri Bölümü',
                 'bio' => 'Projenin ekip koordinasyonunu ve yönetimini Sefa Gümüş ile birlikte üstlenen, ofansif güvenlik (Red Team) tarafını şekillendiren ve saldırı senaryolarını hazırlayan ekip arkadaşımız. Öğrencilerin web zafiyetlerini etik sınırlar içinde keşfedebileceği uygulamalı görevler kurguluyor.',
                 'working_on' => [
                     'Ortak ekip koordinasyonu, Red Team liderliği ve proje sürecinin yönetimi',
@@ -117,7 +117,7 @@ final class TeamConfig
                 'initials' => 'HÇ',
                 'avatar_icon' => 'fa-solid fa-shield-halved',
                 'photo_filename' => 'halil_ibrahim.jpg',
-                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Teknolojileri Güvenliği Bölümü',
+                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Güvenliği Teknolojileri Bölümü',
                 'bio' => 'Defansif güvenlik (Blue Team) tarafında sunucu erişim ve kimlik doğrulama kayıtlarının incelenmesi, SOC olay müdahale süreçleri ve saldırı izlerinin tespiti üzerine çalışan ekip arkadaşımız.',
                 'working_on' => [
                     'SOC Vakası 1: Nginx access.log ve Linux auth.log saldırı korelasyonu',
@@ -137,7 +137,7 @@ final class TeamConfig
                 'initials' => 'MS',
                 'avatar_icon' => 'fa-solid fa-user-shield',
                 'photo_filename' => 'murat.jpg',
-                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Teknolojileri Güvenliği Bölümü',
+                'study' => 'NÖHÜ • Bilgisayar ve Bilişim Bilimleri Fakültesi / Bilgi Güvenliği Teknolojileri Bölümü',
                 'bio' => 'Blue Team modülünde dijital adli bilişim (DFIR), dosya bütünlüğü incelemeleri ve aktif güvenlik duvarı savunma kuralları üzerine çalışan ekip arkadaşımız.',
                 'working_on' => [
                     'Digital Forensics: Hex dökümü inceleme ve silinmiş delil kurtarma senaryoları',
@@ -210,7 +210,7 @@ final class TeamConfig
             [
                 'id' => 'gallery-2',
                 'title' => 'NÖHÜ Kampüs & Bölüm Çalışmaları',
-                'caption' => 'Bilgisayar ve Bilişim Bilimleri Fakültesi & Bilgi Teknolojileri Güvenliği Bölümü hatıraları.',
+                'caption' => 'Bilgisayar ve Bilişim Bilimleri Fakültesi & Bilgi Güvenliği Teknolojileri Bölümü hatıraları.',
                 'filename' => 'gallery_2.jpg',
                 'icon' => 'fa-solid fa-building-columns',
                 'accent' => 'indigo',

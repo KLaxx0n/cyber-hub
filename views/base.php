@@ -214,7 +214,7 @@
                 <img src="<?= e(url_for('static', ['filename' => 'img/logo.png'])) ?>" alt="NÖHÜ Siber Güvenlik Logo" class="w-8 h-8 object-contain drop-shadow-[0_0_6px_rgba(34,211,238,0.3)]">
                 <div>
                     <p class="font-medium text-slate-300">Niğde Ömer Halisdemir Üniversitesi &bull; Bilgisayar ve Bilişim Bilimleri Fakültesi</p>
-                    <p class="text-slate-500 mt-0.5">Bilgi Teknolojileri Güvenliği Bölümü - Siber Güvenlik Dönem Projesi</p>
+                    <p class="text-slate-500 mt-0.5">Bilgi Güvenliği Teknolojileri Bölümü - Siber Güvenlik Dönem Projesi</p>
                 </div>
             </div>
             <div class="text-center md:text-right">

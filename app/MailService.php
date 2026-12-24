@@ -30,7 +30,7 @@ final class MailService
                                         Kimlik Doğrulama Servisi
                                     </h1>
                                     <p style="margin: 5px 0 0; font-size: 12px; color: #64748b;">
-                                        Bilgi Teknolojileri Güvenliği Bölümü &bull; Güvenlik Altyapısı
+                                        Bilgi Güvenliği Teknolojileri Bölümü &bull; Güvenlik Altyapısı
                                     </p>
                                 </td>
                             </tr>
